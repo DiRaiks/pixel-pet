@@ -38,6 +38,8 @@ public struct SessionList: Equatable, Sendable {
     public let rows: [Row]
     public let finished: [Row]
     public let waitingCount: Int
+    /// The oldest wait across both providers gets the quick action.
+    public var focusID: String? { waitingCount > 0 ? rows.first?.id : nil }
 
     public func row(id: String) -> Row? {
         rows.first { $0.id == id } ?? finished.first { $0.id == id }

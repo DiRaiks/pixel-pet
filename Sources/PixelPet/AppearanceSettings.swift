@@ -149,6 +149,7 @@ private struct PreviewActor: View {
             }
             while !Task.isCancelled {
                 let elapsed = player.timeToNextFrame
+                guard elapsed.isFinite else { return }
                 let speed = playback.pace.rate(for: player.state, reduceMotion: false)
                 do { try await Task.sleep(for: .seconds(elapsed / speed)) } catch { return }
                 player.advance(by: elapsed)

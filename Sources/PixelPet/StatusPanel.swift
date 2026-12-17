@@ -194,13 +194,7 @@ struct StatusPanelView: View {
             Divider()
             LimitsSection(model: model)
         }
-        .padding(16)
-        .frame(width: 384)
-        .environment(\.controlActiveState, .key)
-        .frame(maxHeight: model.maxHeight)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+        .petCard(maxHeight: model.maxHeight)
     }
 }
 
@@ -208,87 +202,72 @@ private struct LimitsSection: View {
     let model: StatusModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        @Bindable var model = model
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 10) {
                 Text(L("Limits", "Лимиты")).font(.headline)
-                Spacer()
-                // With Codex on, each group says how fresh it is instead.
-                if !model.codexEnabled, let observed = model.limits?.observedAt {
-                    Text(Format.ago(observed, now: model.now)).font(.caption).foregroundStyle(.secondary)
-                }
-                Button {
-                    model.onRefreshLimits?()
-                } label: {
+                Button { model.onRefreshLimits?() } label: {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.borderless)
                 .disabled(model.isProbing)
-                .help(L("Refresh limits (uses a Haiku request)", "Обновить лимиты с помощью запроса к Haiku"))
+                .accessibilityLabel(L("Refresh Claude limits", "Обновить лимиты Claude"))
+                .help(L("Refresh Claude limits (uses a Haiku request)", "Обновить лимиты Claude с помощью запроса к Haiku"))
+                Spacer()
+                Picker(L("Period", "Период"), selection: $model.period) {
+                    Text(periodTitle(.fiveHour)).tag(UsageLimits.Period.fiveHour)
+                    Text(periodTitle(.sevenDay)).tag(UsageLimits.Period.sevenDay)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            if model.codexEnabled {
-                LimitGroup(title: "Claude", limits: model.limits, probing: model.isProbing, now: model.now)
-                LimitGroup(title: "Codex", limits: model.codexLimits, probing: false, now: model.now)
-            } else {
-                LimitGroup(title: nil, limits: model.limits, probing: model.isProbing, now: model.now)
+            HStack {
+                Text(L("Used", "Использовано"))
+                Spacer()
+                Text(L("Resets in", "Сброс через"))
             }
+            .font(.caption).foregroundStyle(.secondary)
+            row("Claude", model.limits, probing: model.isProbing)
+            if model.codexEnabled { row("Codex", model.codexLimits) }
         }
+        .onChange(of: model.period) { model.onResize?() }
     }
-}
 
-private struct LimitGroup: View {
-    let title: String?
-    let limits: UsageLimits?
-    let probing: Bool
-    let now: Date
+    private func periodTitle(_ period: UsageLimits.Period) -> String {
+        let title = period == .fiveHour ? L("5 hours", "5 часов") : L("7 days", "7 дней")
+        let sources = [model.limits, model.codexEnabled ? model.codexLimits : nil]
+        let warning = sources.contains { ($0?.window(period, at: model.now)?.usedPercent ?? 0) >= period.low }
+        return warning ? title + " !" : title
+    }
 
-    var body: some View {
-        let current = limits?.current(at: now)
-        VStack(alignment: .leading, spacing: 6) {
-            if let title {
-                HStack {
-                    Text(title).font(.subheadline.weight(.medium))
-                    Spacer()
-                    if let observed = limits?.observedAt {
-                        Text(Format.ago(observed, now: now)).font(.caption).foregroundStyle(.secondary)
-                    }
+    private func row(_ name: String, _ limits: UsageLimits?, probing: Bool = false) -> some View {
+        let window = limits?.window(model.period, at: model.now)
+        let reset = window.map { Format.duration($0.resetsAt.timeIntervalSince(model.now)) } ?? ""
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.callout.weight(.medium))
+                if let observed = limits?.observedAt {
+                    Text(Format.ago(observed, now: model.now))
+                        .font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            if let current, !current.isEmpty {
-                LimitRow(title: L("5h", "5 ч"), window: current.fiveHour, low: UsageLimits.fiveHourLow, now: now)
-                LimitRow(title: L("7d", "7 дн"), window: current.sevenDay, low: UsageLimits.sevenDayLow, now: now)
-            } else {
-                Text(probing ? L("Checking limits…", "Узнаю лимиты…") : L("Limits not known yet", "Лимиты пока неизвестны"))
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-private struct LimitRow: View {
-    let title: String
-    let window: LimitWindow?
-    let low: Double
-    let now: Date
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(title).font(.callout).frame(width: 34, alignment: .leading)
+            .frame(width: 92, alignment: .leading)
             if let window {
-                ProgressView(value: min(window.usedPercent, 100), total: 100)
-                    // The pet's own purple; the system accent turns gray while the app is inactive, which it always is.
-                    .tint(window.usedPercent >= low ? Color(red: 0.89, green: 0.29, blue: 0.29) : Color(red: 0.5, green: 0.47, blue: 0.87))
+                let warning = window.usedPercent >= model.period.low
+                CardMeter(fraction: window.usedPercent / 100,
+                          color: warning ? .red : Color(red: 0.50, green: 0.47, blue: 0.87))
                 Text("\(Int(window.usedPercent.rounded()))%")
-                    .font(.callout.monospacedDigit()).frame(width: 38, alignment: .trailing)
-                Text(Format.duration(window.resetsAt.timeIntervalSince(now)))
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .frame(width: 84, alignment: .trailing)
-                    .help(L("Resets in \(Format.duration(window.resetsAt.timeIntervalSince(now)))",
-                             "Сброс через \(Format.duration(window.resetsAt.timeIntervalSince(now)))"))
+                    .foregroundStyle(warning ? Color.red : Color.primary)
+                    .frame(width: 42, alignment: .trailing)
+                Text(reset).frame(width: 82, alignment: .trailing)
+                    .accessibilityLabel(L("Resets in \(reset)", "Сброс через \(reset)"))
             } else {
-                Text(L("no data", "нет данных")).font(.callout).foregroundStyle(.secondary)
                 Spacer()
+                Text(probing ? L("Checking…", "Проверяю…") : L("No data for this period", "Нет данных за этот период"))
+                    .foregroundStyle(.secondary)
             }
         }
+        .font(.callout.monospacedDigit())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -372,6 +351,7 @@ private struct SessionRow: View {
     private var codex: Bool { entry.source == .codex }
     private var expanded: Bool { model.expandedID == entry.id }
     private var waiting: Bool { session.status == .waiting }
+    private var focused: Bool { model.sessions.focusID == entry.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -380,7 +360,12 @@ private struct SessionRow: View {
                 model.onResize?()
             } label: {
                 HStack(spacing: 8) {
-                    Circle().fill(color).frame(width: 8, height: 8)
+                    if waiting {
+                        Image(systemName: session.waitingFor == .permission ? "exclamationmark.square.fill" : "questionmark.square.fill")
+                            .foregroundStyle(color).frame(width: 12).accessibilityHidden(true)
+                    } else {
+                        Circle().fill(color).frame(width: 7, height: 7).frame(width: 12)
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
                             Text(verbatim: PermissionPrompt.visible(session.project ?? entry.shortID ?? session.id))
@@ -390,7 +375,7 @@ private struct SessionRow: View {
                             Spacer(minLength: 0)
                             if let since = timerStart {
                                 Text(Format.clock(now.timeIntervalSince(since)))
-                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 50, alignment: .trailing)
                             }
                         }
                         HStack(spacing: 5) {
@@ -405,19 +390,19 @@ private struct SessionRow: View {
                         .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(width: 10)
                 }
                 .lineLimit(1)
-                .frame(minHeight: 40)
+                .frame(minHeight: 35)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(expanded ? L("Collapse details", "Свернуть подробности") : L("Show session details", "Показать подробности сессии"))
 
-            if let activity {
+            if let activity, !waiting || focused || expanded {
                 activity.font(.caption).lineLimit(expanded ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 16)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
             }
-            if waiting || expanded {
+            if focused || expanded {
                 SessionActions(target: entry.target, showCopy: expanded) { model.onActivated?() }
-                    .padding(.leading, 16)
+                    .padding(.leading, 20)
             }
             if expanded {
                 VStack(alignment: .leading, spacing: 3) {
@@ -429,14 +414,15 @@ private struct SessionRow: View {
                     Text(verbatim: "ID · " + PermissionPrompt.visible(session.id)).textSelection(.enabled).fontDesign(.monospaced)
                 }
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true).padding(.leading, 16)
+                .fixedSize(horizontal: false, vertical: true).padding(.leading, 20)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, waiting || expanded ? 9 : 3)
+        .padding(.vertical, focused || expanded ? 10 : 2)
         .background {
-            if waiting || expanded {
-                RoundedRectangle(cornerRadius: 8).fill(waiting ? color.opacity(0.10) : Color.primary.opacity(0.04))
+            if focused || expanded {
+                RoundedRectangle(cornerRadius: 10).fill(focused ? color.opacity(0.12) : Color.primary.opacity(0.04))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(focused ? 0.35 : 0), lineWidth: 1))
             }
         }
     }
@@ -518,6 +504,7 @@ enum Format {
     }
 
     static func duration(_ seconds: TimeInterval) -> String {
+        if seconds <= 0 { return L("0 min", "0 мин") }
         let minutes = max(0, Int(seconds / 60))
         if minutes < 1 { return L("<1 min", "<1 мин") }
         if minutes < 60 { return L("\(minutes) min", "\(minutes) мин") }
@@ -528,7 +515,6 @@ enum Format {
         return L("\(hours / 24) d \(hours % 24) h", "\(hours / 24) д \(hours % 24) ч")
     }
 
-    /// "mcp__terminal__run_in_terminal" -> "run_in_terminal".
     /// m:ss, or h:mm:ss past an hour.
     static func clock(_ seconds: TimeInterval) -> String {
         let s = max(0, Int(seconds))

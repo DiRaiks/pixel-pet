@@ -8,7 +8,10 @@ struct PreviewTests {
         let cues: WorkProps = [.toolEdit, .layout(from: "en", to: "ru")]
         let all: WorkProps = [cues, .mug, .headband, .tea, .candle(melted: 2), .holiday, .strain(3)]
         #expect(all.forDisplay(scale: 2, simplifySmall: true) == cues)
-        #expect(all.forDisplay(scale: 2, simplifySmall: false) == all)
+        #expect(all.forDisplay(scale: 2, simplifySmall: false) == [cues, .strain(3)])
+        let light: WorkProps = [.mug, .lamp, .strain(1)]
+        #expect(light.forDisplay(scale: 2, simplifySmall: false) == light)
+        #expect(all.forDisplay(scale: 3, simplifySmall: false) == all)
         for size in 3...6 { #expect(all.forDisplay(scale: size, simplifySmall: true) == all) }
     }
 

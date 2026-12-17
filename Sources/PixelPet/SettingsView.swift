@@ -133,9 +133,12 @@ struct SettingsView: View {
                     Text(L("Lively", "Энергичный")).tag(AnimationPace.lively)
                 }
             }
+            SettingSwitch(L("Repeat alert animations", "Повторять анимации напоминаний"),
+                          L("Keep moving while waiting for an answer or a call.",
+                            "Двигаться всё время, пока кубик ждёт ответа или напоминает о звонке."), $model.repeatAlerts)
             SettingSwitch(L("Fewer details at ×2", "Меньше деталей при ×2"),
-                          L("Hide desk props and decorations. Keep agent indicators.",
-                            "Скрыть предметы на столе и украшения. Статусы агентов останутся."), $model.simplifySmall)
+                          L("Always hide desk props. Automatic with four or more busy agents.",
+                            "Всегда скрывать предметы на столе. От четырёх работающих агентов они скрываются сами."), $model.simplifySmall)
             SettingRow(L("Fall asleep after", "Засыпать без активности")) {
                 Picker(L("Fall asleep after", "Засыпать без активности"), selection: $model.sleepAfterMinutes) {
                     ForEach(Choices.sleep, id: \.minutes) { Text($0.title).tag($0.minutes) }

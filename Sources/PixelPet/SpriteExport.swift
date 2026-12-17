@@ -304,49 +304,45 @@ enum ReadmeExport {
 
     /// Frames with their delays. Boundaries are the state's own frame ends, plus the agent stack's 10 Hz beat
     /// when blocks are shown.
-    static func timeline(_ clip: Clip) -> [(index: Int, tick: Int, delay: Double)] {
+    static func timeline(_ clip: Clip) -> [(tick: Int, delay: Double)] {
         let durations = clip.state.durations
         let length = clip.seconds ?? clip.state.totalDuration
         var cuts: Set<Double> = [length]
         var t = 0.0, i = 0
         while t < length {
-            t += durations[i % durations.count]
-            i += 1
+            t += durations[i]
+            i = i + 1 < durations.count ? i + 1 : clip.state.loopStart
             if t < length { cuts.insert((t * 1000).rounded() / 1000) }
         }
         if !clip.cubes.isEmpty || !clip.codex.isEmpty {
             var b = stackBeat
             while b < length { cuts.insert((b * 1000).rounded() / 1000); b += stackBeat }
         }
-        var out: [(Int, Int, Double)] = []
+        var out: [(Int, Double)] = []
         var start = 0.0
         for end in cuts.sorted() {
             // Browsers stretch delays of 10 ms or less to 100 ms, so a sliver where a frame end and a beat
             // nearly meet stays with the previous frame instead.
             if end - start < minDelay, let last = out.popLast() {
-                out.append((last.0, last.1, last.2 + end - start))
+                out.append((last.0, last.1 + end - start))
             } else {
-                out.append((frameIndex(at: start, durations), Int(start / stackBeat + 0.001), end - start))
+                out.append((Int(start / stackBeat + 0.001), end - start))
             }
             start = end
         }
         return out
     }
 
-    private static func frameIndex(at time: Double, _ durations: [Double]) -> Int {
-        var t = time.truncatingRemainder(dividingBy: durations.reduce(0, +)) + 0.0001
-        for (i, d) in durations.enumerated() {
-            if t < d { return i }
-            t -= d
-        }
-        return durations.count - 1
-    }
-
     static func render(_ clips: [Clip], scale: Int) -> [(CGImage, Double)] {
-        clips.flatMap { clip in
-            timeline(clip).compactMap { step -> (CGImage, Double)? in
-                var body = SpriteFactory.frame(for: clip.state, index: step.index, agentCubes: false, look: clip.look,
-                                               props: clip.props)
+        var player = PetPlayer(base: .idle)
+        return clips.flatMap { clip in
+            // Resume the held reminder after a wave, just as on the desktop.
+            if player.settledCue == nil || player.base != clip.state { player.play(clip.state) }
+            return timeline(clip).compactMap { step -> (CGImage, Double)? in
+                defer { player.advance(by: step.delay) }
+                let cue = player.settledCue
+                var body = SpriteFactory.frame(for: cue?.state ?? player.state, index: cue?.frame ?? player.frame,
+                                               agentCubes: false, look: clip.look, props: clip.props)
                 if clip.drain > 0 { body = body.drained(rows: clip.drain, skin: clip.look.skin) }
                 let stack = clip.cubes.isEmpty && clip.codex.isEmpty
                     ? nil : AgentStack.canvas(for: clip.cubes, left: clip.codex, tick: step.tick)

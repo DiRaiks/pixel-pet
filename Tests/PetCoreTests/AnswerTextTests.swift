@@ -32,6 +32,14 @@ import Testing
         #expect(AnswerText.segments("Use `git reset HEAD~1` instead.") == [.prose("Use `git reset HEAD~1` instead.")])
     }
 
+    @Test func codeCopyKeepsNestedFencesAndHandlesWindowsNewlines() {
+        let snippet = "```swift\n    print(1)\n```\n"
+        let text = "````markdown\n" + snippet + "\n````\nNext"
+        let windows = text.replacingOccurrences(of: "\n", with: "\r\n")
+        #expect(AnswerText.segments(windows) == [.code(snippet), .prose("Next")])
+        #expect(AnswerText.segments(text) == [.code(snippet), .prose("Next")])
+    }
+
     @Test func emptyAnswerHasNoSegments() {
         #expect(AnswerText.segments("").isEmpty)
         #expect(AnswerText.segments("```\n```") == [.code("")])

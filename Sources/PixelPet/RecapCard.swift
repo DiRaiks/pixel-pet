@@ -7,7 +7,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class RecapModel {
-    var lastWeek = true
+    var lastWeek = true { didSet { onResize?() } }
+    @ObservationIgnored var onResize: (() -> Void)?
     var stats = AgentStats()
     var now = Date()
 
@@ -31,16 +32,16 @@ struct RecapView: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(L("Weekly recap", "Итоги недели")).font(.headline)
-                    Text(Self.range(model.week)).font(.caption).foregroundStyle(.secondary)
+                    Text(Self.range(s.week)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Picker("", selection: Binding(get: { model.lastWeek }, set: { model.lastWeek = $0 })) {
+                Picker(L("Week", "Неделя"), selection: Binding(get: { model.lastWeek }, set: { model.lastWeek = $0 })) {
                     Text(L("Last week", "Прошлая")).tag(true)
                     Text(L("This week", "Эта")).tag(false)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            if s.total <= 0 && s.turns == 0 {
+            if !s.hasActivity {
                 Text(model.stats.isEmpty
                      ? L("Nothing counted yet: the recap starts from the day it was turned on",
                          "Пока ничего не посчитано: итоги копятся с того дня, как их включили")
@@ -48,34 +49,34 @@ struct RecapView: View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 totals(s)
-                DayBars(summary: s)
-                Divider()
-                projects(s)
+                DayBars(summary: s, now: model.now)
+                if !s.projects.isEmpty {
+                    Divider()
+                    projects(s)
+                }
                 Divider()
                 facts(s)
+                Text(L("Parallel turns add up. Time waiting for you is counted separately.",
+                       "Время параллельных сессий суммируется. Ожидание ответа считается отдельно."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
-        .frame(width: 360)
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+        .petCard()
     }
 
     private func totals(_ s: WeekSummary) -> some View {
-        HStack(alignment: .top, spacing: 20) {
-            big(Format.duration(s.total), L("agents worked", "агенты работали"))
-            big("\(s.turns)", L(s.turns == 1 ? "turn" : "turns", Format.ru(s.turns, "ход", "хода", "ходов")))
-            big(s.steps.formatted(), L(s.steps == 1 ? "step" : "steps", Format.ru(s.steps, "шаг", "шага", "шагов")))
-            Spacer(minLength: 0)
+        HStack(spacing: 0) {
+            big(Format.duration(s.total), L("Agent time", "Время агентов"))
+            big(Format.duration(s.waited), L("Waiting for you", "Ждали ответа"))
         }
     }
 
     private func big(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.title3.weight(.semibold).monospacedDigit()).lineLimit(1)
-            Text(label).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.callout).foregroundStyle(.secondary)
+            Text(value).font(.title2.weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func projects(_ s: WeekSummary) -> some View {
@@ -85,8 +86,9 @@ struct RecapView: View {
         return VStack(spacing: 6) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 8) {
-                    Text(row.0).font(.callout).lineLimit(1).frame(width: 100, alignment: .leading)
-                    ProgressView(value: min(1, row.1 / top)).tint(.secondary)
+                    Text(row.0).font(.callout).lineLimit(1).truncationMode(.middle)
+                        .frame(width: 120, alignment: .leading).help(row.0)
+                    CardMeter(fraction: row.1 / top, color: .secondary)
                     Text(Format.duration(row.1)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         .frame(width: 72, alignment: .trailing)
                 }
@@ -96,14 +98,13 @@ struct RecapView: View {
 
     private func facts(_ s: WeekSummary) -> some View {
         VStack(spacing: 4) {
+            fact(L("Turns", "Ходы"), "\(s.turns) · \(Format.steps(s.steps))")
             if let longest = s.longest {
                 fact(L("Longest turn", "Самый долгий ход"),
                      "\(Format.duration(longest.seconds)) · \(longest.project), \(Self.weekday(longest.weekday))")
             }
             if s.waits > 0 {
-                fact(L("Waited for you", "Ждали вас"),
-                     L("\(Format.duration(s.waited)) · \(s.waits) times",
-                       "\(Format.duration(s.waited)) · \(s.waits) \(Format.ru(s.waits, "раз", "раза", "раз"))"))
+                fact(L("Waits", "Ожиданий ответа"), "\(s.waits)")
             }
             if s.answeredInPet > 0 {
                 fact(L("Answered in the cube", "Ответили в кубике"),
@@ -127,7 +128,7 @@ struct RecapView: View {
         HStack {
             Text(title).font(.callout)
             Spacer()
-            Text(value).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            Text(value).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(value)
         }
     }
 
@@ -145,38 +146,64 @@ struct RecapView: View {
     }
 }
 
-/// Agent time per day, Monday first: Claude Code below, Codex stacked on top.
+/// Work and waiting share a scale. A dot means no activity yet, a dash marks a future date.
 private struct DayBars: View {
     let summary: WeekSummary
+    let now: Date
+    private let waitColor = Color(red: 0.88, green: 0.62, blue: 0.12)
 
     var body: some View {
-        let peak = max(1, summary.perDay.map { $0.claude + $0.codex }.max() ?? 1)
-        VStack(spacing: 4) {
+        let peak = max(1, summary.perDay.map { max($0.claude + $0.codex, $0.waited) }.max() ?? 1)
+        VStack(spacing: 8) {
             HStack(alignment: .bottom, spacing: 6) {
-                ForEach(0..<7, id: \.self) { i in
-                    let day = summary.perDay[i]
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        Rectangle().fill(RecapView.codex).frame(height: 70 * day.codex / peak)
-                        Rectangle().fill(RecapView.claude).frame(height: 70 * day.claude / peak)
-                    }
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2))
-                    .frame(maxWidth: .infinity)
+                ForEach(summary.week.days.indices, id: \.self) { i in
+                    day(i, scale: 72 / peak)
                 }
             }
-            .frame(height: 70)
-            HStack(spacing: 6) {
-                ForEach(0..<7, id: \.self) { i in
-                    Text(RecapView.weekday(i)).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                }
-            }
-            HStack(spacing: 12) {
-                legend(RecapView.claude, "Claude Code")
+            HStack(spacing: 14) {
+                if summary.perDay.contains(where: { $0.claude > 0 }) { legend(RecapView.claude, "Claude Code") }
                 if summary.perDay.contains(where: { $0.codex > 0 }) { legend(RecapView.codex, "Codex") }
+                if summary.waits > 0 { legend(waitColor, L("Waiting", "Ожидание")) }
                 Spacer()
             }
-            .padding(.top, 2)
         }
+    }
+
+    private func day(_ index: Int, scale: CGFloat) -> some View {
+        let day = summary.perDay[index]
+        let future = summary.week.isFuture(day: index, at: now)
+        let title = RecapView.weekday(index)
+        let info = future ? L("Upcoming", "Ещё впереди")
+            : "Claude Code · \(Format.duration(day.claude))\nCodex · \(Format.duration(day.codex))\n"
+              + L("Waiting", "Ожидание") + " · \(Format.duration(day.waited))"
+        return VStack(spacing: 6) {
+            HStack(alignment: .bottom, spacing: 3) {
+                if future {
+                    Capsule().fill(.tertiary).frame(width: 12, height: 2)
+                } else if day.claude + day.codex + day.waited == 0 {
+                    Circle().fill(.secondary).frame(width: 4, height: 4)
+                } else {
+                    VStack(spacing: 0) {
+                        Rectangle().fill(RecapView.codex).frame(height: day.codex * scale)
+                        Rectangle().fill(RecapView.claude).frame(height: day.claude * scale)
+                    }
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3))
+                    .frame(width: 21)
+                    if summary.waits > 0 {
+                        RoundedRectangle(cornerRadius: 2).fill(waitColor)
+                            .frame(width: 6, height: day.waited > 0 ? max(2, day.waited * scale) : 0)
+                    }
+                }
+            }
+            .frame(height: 72, alignment: .bottom)
+            Text(title).font(.caption).foregroundStyle(future ? .tertiary : .secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .help(info)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(info)
     }
 
     private func legend(_ color: Color, _ title: String) -> some View {
@@ -193,5 +220,6 @@ extension CardPanel where Content == RecapView {
     convenience init(model: RecapModel) {
         self.init(content: RecapView(model: model))
         onShow = { model.now = Date() }
+        model.onResize = { [weak self] in DispatchQueue.main.async { self?.refit() } }
     }
 }

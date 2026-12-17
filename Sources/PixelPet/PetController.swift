@@ -127,6 +127,7 @@ final class PetController {
         self.store = store
         self.sprites = sprites
         config = store.load()
+        player.repeatAlerts = config.repeatAlerts
         breakClock = BreakClock(minutes: config.breakMinutes)
         sprites.setLook(Self.look(from: config))
         let side = Self.spriteSize * Double(config.scale)
@@ -248,7 +249,13 @@ final class PetController {
         change(&config)
         persist()
         applyRest()
-        if previousPace != config.animationPace { updateClock() }
+        if player.repeatAlerts != config.repeatAlerts {
+            player.repeatAlerts = config.repeatAlerts
+            render()
+            updateClock()
+        } else if previousPace != config.animationPace {
+            updateClock()
+        }
         if previousDetails != config.simplifySmall { render() }
         onPlacementChange?()
     }
@@ -1272,6 +1279,7 @@ final class PetController {
         let animatedCubes = !(agents.isEmpty && codexAgents.isEmpty) && !config.isHome && !reduceMotion
         let untilFrame = player.timeToNextFrame / animationRate
         let delay = max(0.008, animatedCubes ? min(untilFrame, 0.1) : untilFrame)
+        guard delay.isFinite else { return }  // Settled reminder with no agent cubes.
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -1293,8 +1301,9 @@ final class PetController {
 
     private func render() {
         // At home the top of the body is inside the hole, so a drained band would only show as a stray stripe.
-        let state = held?.state ?? player.state
-        let index = held?.frame ?? (reduceMotion ? (MotionPolicy.stillFrame(for: state) ?? player.frame) : player.frame)
+        let pose = held ?? (reduceMotion ? nil : player.settledCue)
+        let state = pose?.state ?? player.state
+        let index = pose?.frame ?? (reduceMotion ? (MotionPolicy.stillFrame(for: state) ?? player.frame) : player.frame)
         let frame = sprites.frame(state, index, drain: config.isHome ? 0 : drain,
                                   gaze: config.isHome ? nil : currentGaze, props: workProps)
         view.show(frame.image, canvas: frame.canvas)

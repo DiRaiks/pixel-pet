@@ -294,8 +294,9 @@ public struct WorkProps: OptionSet, Hashable, Sendable {
 
     /// Keep action cues legible when desk props and seasonal decorations would crowd the smallest sprite.
     public func forDisplay(scale: Int, simplifySmall: Bool) -> WorkProps {
-        guard scale == 2, simplifySmall else { return self }
-        return intersection([.toolRun, .toolSearch, .toolRead, .toolEdit, .layoutBits])
+        guard scale == 2, simplifySmall || strain >= 2 else { return self }
+        let cues = intersection([.toolRun, .toolSearch, .toolRead, .toolEdit, .layoutBits])
+        return simplifySmall ? cues : cues.union(intersection(.strainBits))
     }
 
     /// Now and then at night a candle instead of the lamp, burning down: `candle(melted:)` sets how far.

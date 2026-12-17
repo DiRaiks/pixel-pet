@@ -2,6 +2,42 @@ import Testing
 @testable import PetCore
 
 @Suite struct PetPlayerTests {
+    @Test func waitsSettleAndStayPutAfterWaving() {
+        for state in [PetState.alert, .question, .meetingNow] {
+            var player = PetPlayer(base: state)
+            #expect(player.advance(by: state.totalDuration) == true)
+            #expect(player.state == state)
+            let cue = player.settledCue
+            #expect(cue?.state == (state == .meetingNow ? .meetingSoon : state))
+            #expect(cue?.frame == (state == .meetingNow ? 6 : 0))
+            #expect(player.timeToNextFrame.isInfinite)
+            #expect(player.advance(by: 100) == false)
+            player.play(.wave)
+            #expect(player.settledCue == nil)
+            player.advance(by: PetState.wave.totalDuration)
+            #expect(player.settledCue == cue)
+            player.setBase(.working)
+            #expect(player.settledCue == nil)
+            player.setBase(state)
+            #expect(player.timeToNextFrame == state.durations[0])
+        }
+    }
+
+    @Test func repeatCanResumeAndStopDuringTheSameWait() {
+        var player = PetPlayer(base: .alert)
+        player.advance(by: 3)
+        player.repeatAlerts = true
+        player.advance(by: PetState.alert.totalDuration + 0.21)
+        #expect(player.frame == 2 && player.settledCue == nil)
+        player.repeatAlerts = false
+        player.advance(by: 2)
+        #expect(player.settledCue?.state == .alert)
+        player.play(.wave)
+        player.setBase(.meetingNow)
+        player.advance(by: PetState.wave.totalDuration)
+        #expect(player.settledCue == nil && player.state == .meetingNow)
+    }
+
     @Test func startsOnFirstFrameOfBase() {
         let player = PetPlayer(base: .idle)
         #expect(player.state == .idle)

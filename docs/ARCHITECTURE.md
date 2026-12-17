@@ -118,7 +118,7 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
   - `AgentStats` (PetCore) keeps sums per local day ("yyyy-MM-dd"): Claude and Codex active seconds, turns and steps per project folder; waits for the user (count and seconds); answers from the permission card; the 5-hour limit's peak and hits (a window counts once, by its reset time); and the day's longest turn.
   - `AgentMonitor.count` records a turn when a session's `finishedAt` changes. `lastWork` is the turn's active work without waits, from `SessionRegistry.finish`. It records a wait when a session leaves `waiting`. Codex lines read late do not count.
   - `StatsKeeper` holds the stats. It writes `~/.pixelpet/stats.json` (`StatsStore`) at most once a minute and on quit, and keeps 8 weeks. It records nothing while the setting is off.
-  - `AgentStats.summary(of:)` builds a `WeekSummary` for an ISO week (Monday first, local time zone).
+  - `AgentStats.summary(of:)` builds a `WeekSummary` for an ISO week (Monday first, local time zone). Active time sums concurrent turns. Each day keeps waits separate and the recap draws both durations on one scale.
   - `RecapPlan.due` is true once per week (`recapShownFor`), from Monday 6:00, when last week had agent time on at least two days.
   - `AppDelegate.checkRecap` runs 20 s after launch and then every 5 minutes, only while the pet is on screen. When due, it calls `PetController.setNews`. The pet plays `newspaperOpen` and rests in `newspaper` while its mood is idle and do-not-disturb is off. A click on the pet (or the menu item) opens `RecapPanel` and clears the news.
 - **Notifications.**
@@ -178,7 +178,7 @@ On top of that base state:
 
 `PetBrain.cubes` maps sessions to agent blocks. A finished session flashes green for 1.5 s. Each side keeps its first five slots until it overflows. Then `stackOrder` reserves the last slot for dots and swaps hidden waits into the other four slots, displacing idle, then working, then failed sessions. Four visible waits turn the dots amber. The full arrays still drive strain and glances.
 
-On refresh, `SessionList` combines both sources for the status card. Row identity includes the source. Waits sort by start time, followed by fresh failures, work, older failures, idle sessions and a collapsed group of completed turns. The one-second clock updates labels only. The session list scrolls within the space left by the fixed sections on the pet’s display.
+On refresh, `SessionList` combines both sources for the status card. Row identity includes the source. Waits sort by start time, followed by fresh failures, work, older failures, idle sessions and a collapsed group of completed turns. The oldest waiting row gets the quick action. The one-second clock updates labels and expires stale limits. Both providers use the same selected period and retain separate reset times. The session list scrolls within the space left by the fixed sections on the pet’s display.
 
 `SessionTarget` records the session ID, absolute working directory and host. Rows show the shortest distinguishing folder suffix, with short IDs for sessions sharing a folder. `SessionNavigation` rechecks the bundle identifier and activates only a single running app. The OS chooses its window. Explicit copy buttons use the working directory or the session ID. Banners and automatic hand-backs never write to the clipboard.
 
@@ -337,9 +337,9 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
   - **Every day new** (`Look.resolve` with `daily`): the skin and accessory are picked from the date alone. A day keeps its look across restarts, and two days in a row never match. The pet redraws at midnight and after waking.
   - **Rotation** (flip, tumble) uses 3×3 supersampling with a deterministic majority vote. Accessories turn with the body; the face is redrawn upright.
 - **Timing.** Each `PetState` has a duration per frame, so key poses are held and in-between frames are quick.
-  - `PetPlayer` plays a looping base state with an optional one-shot on top.
+  - `PetPlayer` plays a looping base state with an optional one-shot on top. By default, a permission hop, question or call settles into a held pose. The player remembers that pose across a wave and returns an infinite frame delay until the next state change. `ReadmeExport` uses the same player.
+  - The pet can still have a 10 Hz timer for the agent stack while the body holds still.
   - `PetController` schedules exactly one timer per frame, set to the end of the current frame, with a tolerance of 25% capped at 50 ms.
-  - While agent blocks are visible, the clock also keeps their shared 10 Hz beat.
   - The timer stops completely while the pet is hidden or occluded, or frozen under Reduce Motion.
 - **Agent stack.** `AgentStack` draws the 3×3 blocks on a separate 32×32 overlay: Claude Code at x 27–29 to the right of the body, Codex mirrored at x 2–4 on the left. Each block has its subagent dot on the outer side. Poses the pet holds while agents run stay clear of both columns (a test checks the left one). At home the stack is hidden, and the menu-bar counter replaces it.
 - **Reduce Motion.** `MotionPolicy` has three lists:
@@ -500,7 +500,7 @@ How the pet moves between the desk and home:
   - ⌘C is never sent to the pet itself;
   - ⌘C is never used when the clipboard holds something that cannot be restored exactly, such as promised files.
 - **Direction.** `TranslationPlan` translates your language into the foreign one, and everything else into yours. Only the language part of BCP-47 codes is compared.
-- **Engines.** Apple Translation runs offline through SwiftUI's `translationTask` (en↔ru in about 120–200 ms). Missing language packs are downloaded through the system sheet from the card. "Via Claude" streams a sonnet translation instead.
+- **Engines.** Apple Translation runs offline through SwiftUI's `translationTask` (en↔ru in about 120–200 ms). Missing language packs are downloaded through the system sheet from the card. “Translate with Claude” streams a second translation. Stop invalidates its request before a retry so late text cannot overwrite the next result. Each result owns its copy action.
 
 ## Listening
 
@@ -550,7 +550,7 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
   - Only one card is open at a time.
   - A click in another app closes the card.
   - Cards opened from a hotkey appear without animation.
-  - The quick-question card accepts typing without activating the app.
+  - The quick-question card accepts typing without activating the app. Each turn keeps its original answer for copying. `AnswerText` also separates fenced code, including nested fences and CRLF line breaks.
 - **Edit menu.** A minimal one is installed, so that ⌘C/⌘V/⌘A/⌘Z and ⌘W work in text fields of an accessory app.
 - **Hotkeys.** They are global and registered with Carbon `RegisterEventHotKey`, which needs no permissions.
 - **Settings and onboarding.** Both use the same SwiftUI `@Observable` `SettingsModel`. The settings window records reversible preferences by section on opening. Refocusing only refreshes current values. Restoring a section runs the ordinary property setters and their callbacks. The three preview poses use a separate `PetPlayer` and `SpriteFactory` frames. Switching sections or closing the window stops playback. Reduce Motion freezes the preview. Launch at login uses `SMAppService.mainApp`, including the "requires approval" case.
@@ -581,7 +581,8 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
 | `figure` | `cube` | `cube`, `lidman` (LM) or `clip` (the paperclip); LM ignores `skin` and `accessory`, the paperclip only `accessory` |
 | `clipSkin` | none | The paperclip uses `skin` until its first color choice |
 | `animationPace` | `normal` | Loop speed, `calm`, `normal` or `lively`. One-shots and Reduce Motion keep their original timing |
-| `simplifySmall` | false | Hide desk decorations at ×2, keeping tool and layout cues |
+| `repeatAlerts` | false | Repeat permission, question and call animations until the state changes. Reduce Motion takes precedence |
+| `simplifySmall` | false | Always clear the desk at ×2. With the default, four or more busy agents hide decorations while keeping tool, layout and strain cues |
 | `sessionPaths` | `duplicates` | Short paths for matching names, `always` or `onDemand`. Expanded rows retain full paths |
 | `meterSource` | `claude` | The pet can show `claude`, `codex` or `off` |
 | `automaticClaudeChecks` | false | Allow background Haiku checks for stale readings |

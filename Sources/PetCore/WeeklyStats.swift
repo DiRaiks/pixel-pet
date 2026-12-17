@@ -108,6 +108,8 @@ public struct AgentStats: Codable, Equatable, Sendable {
             return Week(start: start, days: days)
         }
 
+        public func isFuture(day: Int, at now: Date) -> Bool { days[day] > now }
+
         public func previous(_ calendar: Calendar = .recap) -> Week {
             Week.containing(calendar.date(byAdding: .day, value: -7, to: start) ?? start, calendar)
         }
@@ -126,6 +128,7 @@ public struct AgentStats: Codable, Equatable, Sendable {
                 s.steps += p.steps
                 perProject[name, default: 0] += p.claude + p.codex
             }
+            s.perDay[i].waited = day.waited
             s.waits += day.waits
             s.waited += day.waited
             s.answeredInPet += day.answeredInPet
@@ -154,7 +157,7 @@ public struct WeekSummary: Sendable {
 
     public let week: AgentStats.Week
     /// Monday first.
-    public var perDay = Array(repeating: (claude: TimeInterval(0), codex: TimeInterval(0)), count: 7)
+    public var perDay = Array(repeating: (claude: TimeInterval(0), codex: TimeInterval(0), waited: TimeInterval(0)), count: 7)
     public var turns = 0
     public var steps = 0
     public var projects: [(name: String, seconds: TimeInterval)] = []
@@ -171,6 +174,8 @@ public struct WeekSummary: Sendable {
     public var previousTotal: TimeInterval?
 
     public var total: TimeInterval { perDay.reduce(0) { $0 + $1.claude + $1.codex } }
+
+    public var hasActivity: Bool { total > 0 || turns > 0 || waits > 0 }
 
     /// Change against the week before, as a fraction (0.12 for +12%); nil without a week to compare to.
     public var change: Double? {

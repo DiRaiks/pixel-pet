@@ -18,7 +18,7 @@ struct SettingsTests {
         #expect(config.scale == 5 && config.uiLanguage == "ru")
         #expect(!config.approveFromPet && !config.watchCodex && config.listening)
         #expect(config.activeSkin == "mint" && config.accessory == "scarf")
-        #expect(config.animationPace == .normal && !config.simplifySmall)
+        #expect(config.animationPace == .normal && !config.simplifySmall && !config.repeatAlerts)
         #expect(config.meterSource == .claude && !config.automaticClaudeChecks)
         #expect(config.sessionPaths == .duplicates)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -31,10 +31,10 @@ struct SettingsTests {
     @Test func corruptNewFieldsDoNotWipeTheRestOfTheConfig() throws {
         let config = try decode("""
         {"onboarded":true,"scale":3,"sessionPaths":false,"meterSource":"unknown","animationPace":4,
-         "automaticClaudeChecks":"yes","simplifySmall":[],"clipSkin":42}
+         "automaticClaudeChecks":"yes","simplifySmall":[],"repeatAlerts":2,"clipSkin":42}
         """)
         #expect(config.onboarded && config.scale == 3)
-        #expect(config.animationPace == .normal && !config.simplifySmall)
+        #expect(config.animationPace == .normal && !config.simplifySmall && !config.repeatAlerts)
         #expect(config.sessionPaths == .duplicates && config.meterSource == .claude)
         #expect(!config.automaticClaudeChecks && config.clipSkin == nil)
     }
@@ -48,6 +48,7 @@ struct SettingsTests {
         config.clipSkin = "peach"
         config.animationPace = .calm
         config.simplifySmall = true
+        config.repeatAlerts = true
         config.sessionPaths = .onDemand
         config.automaticClaudeChecks = true
         config.meterSource = .codex

@@ -11,7 +11,7 @@ public enum AnswerText {
     public static func segments(_ text: String) -> [Segment] {
         var out: [Segment] = []
         var prose: [Substring] = []
-        var code: [Substring]?
+        var code: [Substring] = []
         var fence = ""
 
         func flushProse() {
@@ -20,27 +20,26 @@ public enum AnswerText {
             prose = []
         }
 
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let trimmed = line.drop { $0 == " " }
-            if var block = code {
+            if !fence.isEmpty {
                 if isClosing(trimmed, fence) {
-                    out.append(.code(block.joined(separator: "\n")))
-                    code = nil
+                    out.append(.code(code.joined(separator: "\n")))
+                    code = []
+                    fence = ""
                 } else {
-                    block.append(line)
-                    code = block
+                    code.append(line)
                 }
             } else if let marker = ["```", "~~~"].first(where: { trimmed.hasPrefix($0) }) {
                 flushProse()
-                fence = marker
-                code = []
+                fence = String(trimmed.prefix { $0 == marker.first })
             } else {
                 prose.append(line)
             }
         }
-        if let block = code {
+        if !fence.isEmpty {
             // Streaming: the closing fence hasn't arrived yet.
-            out.append(.code(block.joined(separator: "\n").trimmingCharacters(in: .newlines)))
+            out.append(.code(code.joined(separator: "\n").trimmingCharacters(in: .newlines)))
         }
         flushProse()
         return out

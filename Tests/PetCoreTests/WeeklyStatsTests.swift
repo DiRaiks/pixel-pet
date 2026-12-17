@@ -13,6 +13,22 @@ struct WeeklyStatsTests {
         cal.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))!
     }
 
+    @Test func waitOnlyWeeksAndParallelTurnsKeepSeparateDailyTotals() {
+        let week = AgentStats.Week.containing(date(14), cal)
+        var stats = AgentStats()
+        #expect(!stats.summary(of: week, calendar: cal).hasActivity)
+        stats.recordWait(120, at: date(13))
+        stats.recordWait(15, at: date(13))
+        #expect(stats.summary(of: week, calendar: cal).hasActivity)
+        stats.recordTurn(project: "A", agent: .claude, active: 60, steps: 2, at: date(14))
+        stats.recordTurn(project: "B", agent: .codex, active: 80, steps: 1, at: date(14))
+        let summary = stats.summary(of: week, calendar: cal)
+        #expect(summary.total == 140)
+        #expect(summary.perDay.map(\.waited) == [0, 135, 0, 0, 0, 0, 0])
+        #expect(!week.isFuture(day: 2, at: date(14, 0)))
+        #expect(week.isFuture(day: 3, at: date(14, 23)))
+    }
+
     @Test func weeksStartOnMonday() {
         let week = AgentStats.Week.containing(date(15), cal)
         #expect(week.start == date(12, 0))

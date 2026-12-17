@@ -74,6 +74,7 @@ public struct PetConfig: Codable, Equatable, Sendable {
     public var clipSkin: String?
     public var activeSkin: String { figure == "clip" ? clipSkin ?? skin : skin }
     public var animationPace = AnimationPace.normal
+    public var repeatAlerts = false
     public var simplifySmall = false
     public var sessionPaths = SessionPaths.duplicates
     public var meterSource = MeterSource.claude
@@ -140,6 +141,7 @@ public struct PetConfig: Codable, Equatable, Sendable {
         figure = try c.decodeIfPresent(String.self, forKey: .figure) ?? "cube"
         clipSkin = try? c.decode(String.self, forKey: .clipSkin)
         animationPace = (try? c.decode(AnimationPace.self, forKey: .animationPace)) ?? .normal
+        repeatAlerts = (try? c.decode(Bool.self, forKey: .repeatAlerts)) ?? false
         simplifySmall = (try? c.decode(Bool.self, forKey: .simplifySmall)) ?? false
         sessionPaths = (try? c.decode(SessionPaths.self, forKey: .sessionPaths)) ?? .duplicates
         meterSource = (try? c.decode(MeterSource.self, forKey: .meterSource)) ?? .claude

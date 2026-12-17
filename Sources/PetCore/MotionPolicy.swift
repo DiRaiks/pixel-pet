@@ -47,6 +47,16 @@ public enum MotionPolicy {
         public let frame: Int
     }
 
+    /// Keep the mark visible after landing, and look up at the clock after the second bounce.
+    static func settle(_ state: PetState, after frame: Int) -> Cue? {
+        switch state {
+        case .alert where frame == 8: Cue(state: .alert, frame: 0)
+        case .question where frame == state.frameCount - 1: Cue(state: .question, frame: 0)
+        case .meetingNow where frame == state.frameCount - 1: Cue(state: .meetingSoon, frame: 6)
+        default: nil
+        }
+    }
+
     public static func cue(for oneShot: PetState) -> Cue? {
         switch oneShot {
         case .celebrate, .flip: Cue(state: .celebrate, frame: 12)   // happy face, feet on the ground

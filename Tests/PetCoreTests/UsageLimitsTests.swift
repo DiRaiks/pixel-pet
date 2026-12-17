@@ -5,6 +5,17 @@ import Testing
 @Suite struct UsageLimitsTests {
     let now = Date(timeIntervalSince1970: 1_792_400_000)
 
+    @Test func eachPeriodUsesItsOwnResetAndWarningThreshold() {
+        let short = LimitWindow(usedPercent: 87, resetsAt: now.addingTimeInterval(60))
+        let long = LimitWindow(usedPercent: 87, resetsAt: now.addingTimeInterval(86400))
+        let limits = UsageLimits(fiveHour: short, sevenDay: long, observedAt: now)
+        #expect(limits.window(.fiveHour, at: now) == short)
+        #expect(limits.window(.fiveHour, at: short.resetsAt) == nil)
+        #expect(limits.window(.sevenDay, at: short.resetsAt) == long)
+        #expect(UsageLimits.Period.fiveHour.low <= short.usedPercent)
+        #expect(UsageLimits.Period.sevenDay.low > long.usedPercent)
+    }
+
     @Test func parsesRateLimitEventFromStreamJSON() {
         let line = #"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.07,"resetsAt":1792416600},"seven_day":{"utilization":0.04,"resetsAt":1792688400}}}}"#
         let limits = UsageLimits.fromStreamLine(line, observedAt: now)

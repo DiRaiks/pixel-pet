@@ -61,7 +61,7 @@
 </tr>
 <tr>
 <td align="center"><img src="docs/images/alert.png" width="120" alt="Bouncing with an exclamation mark"></td>
-<td><b>Shows when you are needed, and lets you answer.</b> When an agent asks for permission, asks a question or has a plan to approve, the cube bounces with a "!" until you answer. For a Claude Code permission request, a card opens next to the cube with the command or file and the Allow and Deny buttons. When you can't see the cube, you get a silent notification instead.</td>
+<td><b>Shows when you are needed, and lets you answer.</b> For a permission request, the cube hops once and holds up a "!". For a question, it tilts its head under a "?". For a Claude Code permission request, a card opens next to the cube with the command or file and the Allow and Deny buttons. When you can't see the cube, you get a silent notification instead.</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/images/flip.png" width="120" alt="Somersault with confetti"></td>
@@ -153,11 +153,13 @@ Codex blocks never turn amber. Codex doesn't write "waiting for approval" to its
 
 ### Status panel
 
-Click the cube to open the status panel. It shows the 5-hour and weekly limits and, for each session, what the agent is doing now, with a timer in seconds.
+Click the cube to open the status panel. The oldest wait gets a highlighted row and a quick action. Expand any other session for its actions and details.
+
+Switch between **5 hours** and **7 days** to see how much each provider used and when its window resets. A **!** on either period warns of high usage even while you’re looking at the other one.
 
 Click **!** or **?** to bring the current permission request forward or see the waiting sessions. The panel counts every wait across both columns and lists the oldest wait first, then other waits, recent errors and running sessions. Expand **Finished** to see completed turns. Only the session list scrolls, so the limits stay in view.
 
-<p><img src="docs/images/status-card.png" width="384" alt="Status panel with two pixel-pet projects, a waiting command and an Open Zed button"></p>
+<p><img src="docs/images/status-card.png" width="396" alt="Status panel with two pixel-pet projects, a waiting command and an Open Zed button"></p>
 
 - Each row shows the project, status and timer, then the agent and host app when known. A short folder path distinguishes duplicate project names. Choose **Agents → Show folder path** to show paths always or only on click. Short IDs distinguish sessions when their folder labels match.
 - Click a row to see the full path, session ID, model, context usage, subagents and turn details when available. Codex reports the turn's timer, with no tool details.
@@ -206,7 +208,7 @@ The states are in priority order: a higher one wins.
 | | State | Meaning |
 |---|---|---|
 | <img src="docs/images/error.png" width="80" alt=""> | **Error**: shakes, then gets dizzy | An agent's turn failed in the last 3 seconds |
-| <img src="docs/images/alert.png" width="80" alt=""> | **Alert**: bounces with "!" | An agent waits for permission: a command or file change to approve |
+| <img src="docs/images/alert.png" width="80" alt=""> | **Alert** · one hop, then a steady "!" | An agent waits for permission: a command or file change to approve |
 | <img src="docs/images/question.png" width="80" alt=""> | **Question**: leans in under a "?" | An agent waits for an answer: a question, a plan to approve, or a turn that ended with a question |
 | <img src="docs/images/break.png" width="80" alt=""> | **Break**: a steaming mug | An hour at the Mac without five minutes away (see [Breaks](#breaks)) |
 | <img src="docs/images/exhausted.png" width="80" alt=""> | **Spent**: lies flat, a clock ticking | A limit is used up (100%). Agents can't work until it resets |
@@ -284,7 +286,7 @@ Under Settings → Notifications, choose a break every 45, 60 (default) or 90 mi
 
 ### Calls
 
-Turn on "Remind about calls" and the cube reads your Mac's calendars. 5 minutes before a meeting with a call link, it puts on a headset and an alarm clock ticks next to it. In the last minute, the clock rings. The status panel shows the next call. Click the cube to dismiss the reminder for that call. The setting is off by default. macOS asks for calendar access when you turn it on.
+Turn on "Remind about calls" and the cube reads your Mac's calendars. 5 minutes before a meeting with a call link, it puts on a headset and an alarm clock ticks next to it. In the last minute, the clock rings, the cube bounces twice and looks up at the clock. The status panel shows the next call. Click the cube to dismiss the reminder for that call. The setting is off by default. macOS asks for calendar access when you turn it on.
 
 ### Weekly recap
 
@@ -292,7 +294,8 @@ The cube keeps daily totals of what the agents did. On Monday morning (from 6:00
 
 <p><img src="docs/images/recap-card.png" width="380" alt="Weekly recap: agent time per day for Claude Code and Codex, top projects, the longest turn, waits and the limit"></p>
 
-- How long agents worked (time spent waiting for you is not counted), how many turns and steps, per day, with Claude Code and Codex stacked.
+- Active time adds up across parallel sessions. Claude Code and Codex share a stacked bar. A separate gold bar shows waits for permissions and answers on the same scale.
+- Hover over a day for exact times per agent. A dot means zero recorded time and a dash marks a future day.
 - The top three projects by time, and the rest together.
 - The longest turn; how long and how often agents waited for you; permissions answered in the cube; the 5-hour limit's peak and how often it ran out; and the change from the week before.
 
@@ -306,8 +309,8 @@ The newspaper comes only if agents worked on at least two days. It waits while s
 <td width="50%"><img src="docs/images/translate-card.png" alt="Translation card"></td>
 </tr>
 <tr>
-<td><b>Quick question, ⌃⌥K.</b> Ask Claude in a card next to the cube. The answer appears as it is written, and follow-up questions continue the same conversation.</td>
-<td><b>Translate the selection, ⌃⌥T.</b> Apple Translation works offline and takes about 0.2 s. "Via Claude" sends the text to Claude instead.</td>
+<td><b>Quick question, ⌃⌥K.</b> Ask Claude in a card next to the cube. Type a follow-up while the answer arrives. You can copy each reply or just the code inside a block.</td>
+<td><b>Translate the selection, ⌃⌥T.</b> Apple Translation works offline and takes about 0.2 s. “Translate with Claude” sends the original for a second translation. You can stop it and copy either result.</td>
 </tr>
 </table>
 
@@ -472,7 +475,7 @@ Open **Settings** from the menu with ⌘,. Changes apply immediately. **Revert c
 | Section | What you can change |
 |---|---|
 | **Appearance** | Preview Rest, Work or Sleep at desktop size (×2 to ×6). Click the preview for a hop. The cube keeps its color and accessory when you switch characters. LM has a fixed look. The paperclip has a separate color and wears no accessory. The landscape stays in the preview. |
-| **Behavior** | Animation pace, fewer details at ×2, sleep delay, cursor and window reactions, Mac signals, activity and hookah breaks. The default pace is Normal and all details are on. |
+| **Behavior** | Animation pace, repeating alerts, fewer details at ×2, sleep delay, cursor and window reactions, Mac signals, activity and hookah breaks. |
 | **Agents** | Connect Claude Code hooks and its terminal status line, choose where to answer, follow Codex, show paths, pick a limit meter and choose how to check Claude limits. |
 | **Notifications** | Agent banners, Do Not Disturb (⌃⌥P), YubiKey hints and banners, call reminders, breaks and the Monday newspaper. |
 | **Tools** | Claude model for quick questions (⌃⌥K), languages and selection access for translation (⌃⌥T), dictation and microphone access (⌃⌥L). |
@@ -481,6 +484,8 @@ Open **Settings** from the menu with ⌘,. Changes apply immediately. **Revert c
 **Claude limits.** Refreshing the status panel with the circular arrow sends a short Haiku request and uses Claude quota. Manual refresh is the default, including when upgrading. Pixel Pet still accepts limits from the terminal status line and existing Claude requests. Choose **Agents → Refresh Claude limits → Automatically** to also check stale readings at launch, when opening the card and during work.
 
 **Pet’s limit meter.** Claude is the default. Choose Codex or Off to change the fill, low-limit expression and refill animation. The status card and menu still list the available readings. If Codex monitoring is off, a Codex meter stays hidden.
+
+By default the cube settles after the first permission hop or the two call reminders. Turn on **Behavior → Repeat alert animations** for continuous movement. At ×2, the cube clears its desk when four or more agents work at once. **Fewer details at ×2** keeps the desk clear even with one agent.
 
 With **Reduce Motion** on in macOS (Accessibility → Display), the cube doesn't jump, get thrown or shake. Cards open without animation. Repeating alert states show one still frame.
 

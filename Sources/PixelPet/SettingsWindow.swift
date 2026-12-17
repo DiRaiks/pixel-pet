@@ -49,6 +49,7 @@ final class SettingsModel {
     var accessory = "none" { didSet { if !loading, accessory != oldValue { applyLook() } } }
     private func applyLook() { pet.setLook(skin: skin, clipSkin: clipSkin, accessory: accessory, figure: figure) }
     var animationPace = AnimationPace.normal { didSet { update { $0.animationPace = animationPace } } }
+    var repeatAlerts = false { didSet { update { $0.repeatAlerts = repeatAlerts } } }
     var simplifySmall = false { didSet { update { $0.simplifySmall = simplifySmall } } }
     var automaticClaudeChecks = false { didSet { update { $0.automaticClaudeChecks = automaticClaudeChecks } } }
     var sessionPaths = SessionPaths.duplicates {
@@ -216,6 +217,7 @@ final class SettingsModel {
         skin = c.skin == Look.daily ? c.skin : Skin.named(c.skin).name
         clipSkin = c.clipSkin.flatMap { name in Choices.skins.contains { $0.name == name } ? name : nil }
         animationPace = c.animationPace
+        repeatAlerts = c.repeatAlerts
         simplifySmall = c.simplifySmall
         sessionPaths = c.sessionPaths
         meterSource = c.meterSource
@@ -425,7 +427,7 @@ extension SettingsModel {
         }
         original = [
             .appearance: [remember(\.figure), remember(\.skin), remember(\.clipSkin), remember(\.accessory), remember(\.scale)],
-            .behavior: [remember(\.animationPace), remember(\.simplifySmall), remember(\.sleepAfterMinutes),
+            .behavior: [remember(\.animationPace), remember(\.repeatAlerts), remember(\.simplifySmall), remember(\.sleepAfterMinutes),
                         remember(\.desktopReactions), remember(\.macReactions), remember(\.activityReactions), remember(\.hookah)],
             .agents: [remember(\.automaticClaudeChecks), remember(\.sessionPaths), remember(\.meterSource),
                       remember(\.watchCodex), remember(\.approveFromPet)],

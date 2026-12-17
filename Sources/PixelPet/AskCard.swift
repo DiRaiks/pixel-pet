@@ -10,8 +10,8 @@ final class AskModel {
     var conversation = AskConversation()
     var draft = ""
     var modelName = "haiku"
-    /// Measured height of the question/answer history (kept here: `@State` is a macro that the
-    /// Command Line Tools toolchain can't expand).
+    /// The composer and file chips stay visible when the answer scrolls.
+    var maxHistoryHeight: CGFloat = 420
     var historyHeight: CGFloat = 0
     /// Files dropped on the pet, sent with the next question.
     var files: [Attachment] = []
@@ -53,8 +53,7 @@ struct AskView: View {
                     Button(L("New", "Новый"), action: onNew).buttonStyle(.borderless)
                         .help(L("Start a new conversation", "Начать новый диалог"))
                 }
-                Button(action: onClose) { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless).help(L("Close (Esc)", "Закрыть (Esc)"))
+                CardClose(onClose: onClose)
             }
             if !model.conversation.turns.isEmpty { history }
             if !model.files.isEmpty || !model.skipped.isEmpty { files }
@@ -64,34 +63,23 @@ struct AskView: View {
                     .lineLimit(1...6)
                     .focused($inputFocused)
                     .onSubmit(onSend)
-                    .disabled(model.conversation.isStreaming)
+                    .accessibilityLabel(L("Question", "Вопрос"))
                 if model.conversation.isStreaming {
                     Button(action: onStop) { Image(systemName: "stop.circle.fill").font(.title3) }
-                        .buttonStyle(.borderless).help(L("Stop", "Остановить"))
+                        .buttonStyle(.borderless).accessibilityLabel(L("Stop", "Остановить")).help(L("Stop", "Остановить"))
                 } else {
                     Button(action: onSend) { Image(systemName: "arrow.up.circle.fill").font(.title3) }
                         .buttonStyle(.borderless)
                         .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityLabel(L("Send", "Отправить"))
                         .help(L("Send (Return)", "Отправить (Enter)"))
                 }
             }
             .padding(8)
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
-            if let answer = model.conversation.lastAnswer, !model.conversation.isStreaming {
-                HStack {
-                    Spacer()
-                    Button(L("Copy answer", "Копировать ответ")) {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(answer, forType: .string)
-                    }
-                }
-            }
         }
-        .padding(16)
-        .frame(width: 420)
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+        .petCard(width: 420)
         .onExitCommand(perform: onClose)
         .onAppear { inputFocused = true }
         .onChange(of: model.conversation.isStreaming) { _, streaming in
@@ -118,14 +106,16 @@ struct AskView: View {
                     }
                     Spacer()
                     Button { model.files.remove(at: index) } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.borderless).help(L("Don't send this file", "Не отправлять этот файл"))
+                        .buttonStyle(.borderless).accessibilityLabel(L("Remove \(file.name)", "Убрать \(file.name)"))
+                        .help(L("Don't send this file", "Не отправлять этот файл"))
                 }
                 .padding(8)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
             }
             if !model.skipped.isEmpty {
                 Text(L("Not taken: ", "Не взял: ") + model.skipped.joined(separator: ", "))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    .help(model.skipped.joined(separator: "\n"))
             }
             if !model.files.isEmpty, model.draft.isEmpty, !model.conversation.isStreaming {
                 HStack(spacing: 6) {
@@ -151,12 +141,13 @@ struct AskView: View {
                     Color.clear.preference(key: HistoryHeight.self, value: geometry.size.height)
                 })
             }
-            .frame(height: min(model.historyHeight, 420))
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(model.historyHeight, max(80, model.maxHistoryHeight - CGFloat(model.files.count) * 62)))
             .onPreferenceChange(HistoryHeight.self) { height in
                 model.historyHeight = height
                 model.onLayout?()
             }
-            .onChange(of: model.conversation.turns.last?.answer) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: model.historyHeight) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
         }
     }
 }
@@ -165,12 +156,16 @@ private struct TurnView: View {
     let turn: AskConversation.Turn
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !turn.files.isEmpty {
-                Label(turn.files.joined(separator: ", "), systemImage: "paperclip")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                if !turn.files.isEmpty {
+                    Label(turn.files.joined(separator: ", "), systemImage: "paperclip")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                Text(verbatim: turn.question).font(.callout.weight(.medium)).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(turn.question).font(.callout.weight(.medium)).foregroundStyle(.secondary).textSelection(.enabled)
+            .cardSource()
             if turn.answer.isEmpty, turn.state == .streaming {
                 ProgressView().controlSize(.small)
             } else if !turn.answer.isEmpty {
@@ -181,12 +176,23 @@ private struct TurnView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     case .code(let code):
-                        Text(code).font(.callout.monospaced()).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 8).padding(.vertical, 6)
-                            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(L("Code", "Код")).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                Spacer()
+                                CardCopy(title: L("Copy code", "Скопировать код"), text: code)
+                            }
+                            Text(verbatim: code).font(.callout.monospaced()).textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .cardSource()
                     }
+                }
+            }
+            if !turn.answer.isEmpty, turn.state != .streaming {
+                HStack {
+                    Spacer()
+                    CardCopy(title: L("Copy answer", "Скопировать ответ"), text: turn.answer)
                 }
             }
             switch turn.state {
@@ -286,6 +292,8 @@ final class Asker {
         if panel.isShown {
             if !model.conversation.isStreaming { panel.close() }
         } else {
+            let screen = pet.anchorView.window?.screen ?? NSScreen.main
+            model.maxHistoryHeight = min(420, (screen?.visibleFrame.height ?? 800) - 240)
             model.modelName = pet.config.askModel
             panel.show(from: pet.anchorView, animated: false)
             if panel.isShown { pet.setTalking(true) }

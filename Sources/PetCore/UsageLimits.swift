@@ -15,6 +15,17 @@ public struct UsageLimits: Codable, Equatable, Sendable {
     public static let fiveHourLow = 85.0
     public static let sevenDayLow = 90.0
 
+    public enum Period: Sendable {
+        case fiveHour, sevenDay
+
+        public var low: Double { self == .fiveHour ? UsageLimits.fiveHourLow : UsageLimits.sevenDayLow }
+    }
+
+    public func window(_ period: Period, at now: Date) -> LimitWindow? {
+        let limits = current(at: now)
+        return period == .fiveHour ? limits.fiveHour : limits.sevenDay
+    }
+
     public var fiveHour: LimitWindow?
     public var sevenDay: LimitWindow?
     public var observedAt: Date

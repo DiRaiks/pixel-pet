@@ -15,6 +15,7 @@ final class StatusModel {
     /// Opening the card returns the scroll position to the first waiting session.
     var opening = 0
     @ObservationIgnored var onResize: (() -> Void)?
+    var period = UsageLimits.Period.fiveHour
     var limits: UsageLimits?
     var codexLimits: UsageLimits?
     /// Codex is followed (setting on): show its limits alongside Claude’s.

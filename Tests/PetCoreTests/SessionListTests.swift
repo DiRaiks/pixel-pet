@@ -18,6 +18,15 @@ import Testing
         return s
     }
 
+    @Test func onlyOldestWaitGetsQuickActionsByDefault() {
+        let working = session("work", .working)
+        let list = SessionList(claude: [session("new", .waiting), working],
+                               codex: [session("old", .waiting, age: 20)], now: now)
+        #expect(list.focusID == "codex-old")
+        #expect(list.waitingCount == 2)
+        #expect(SessionList(claude: [working], codex: [], now: now).focusID == nil)
+    }
+
     @Test func mergesSourcesByUrgencyAndSeparatesCompletedTurns() {
         var question = session("old", .waiting, age: 30)
         question.waitingFor = .question

@@ -69,18 +69,10 @@ final class TranslationModel {
         }
     }
 
-    /// Copies Claude's translation when there is one, otherwise Apple's.
-    func copyResult() {
-        let text: String
-        if case .done(let claudeText) = claude {
-            text = claudeText
-        } else if case .done(let appleText) = phase {
-            text = appleText
-        } else {
-            return
-        }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+    /// Invalidate callbacks already queued by the CLI before allowing another attempt.
+    func stopClaude() {
+        request += 1
+        claude = nil
     }
 
     /// Short snippets are easy to misread, so the user's two languages get a head start.
@@ -98,24 +90,27 @@ struct TranslationView: View {
     let model: TranslationModel
     var onClose: () -> Void = {}
     var onAskClaude: () -> Void = {}
+    var onStopClaude: () -> Void = {}
+
+    private func language(_ code: String) -> String {
+        let locale = Locale(identifier: Loc.shared.language.rawValue)
+        return locale.localizedString(forLanguageCode: code)?.capitalized(with: locale) ?? code
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(L("Translation", "Перевод")).font(.headline)
                 if let plan = model.plan {
-                    Text("\(plan.source ?? L("auto", "авто")) → \(plan.target)").font(.caption).foregroundStyle(.secondary)
+                    Text("\(plan.source.map(language) ?? L("Auto", "Авто")) → \(language(plan.target))")
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                Button(action: onClose) { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless).help(L("Close", "Закрыть"))
+                CardClose(onClose: onClose)
             }
             content
         }
-        .padding(16)
-        .frame(width: 360)
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+        .petCard()
         .translationTask(model.configuration) { session in
             guard let plan = model.plan else { return }
             let request = model.request
@@ -146,23 +141,7 @@ struct TranslationView: View {
                 Text(L("Translating…", "Перевожу…")).font(.callout).foregroundStyle(.secondary)
             }
         case .done(let text):
-            original
-            // Long results scroll, capped by the screen, so the card never runs off it.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(text).font(.body).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    claudeSection
-                }
-            }
-            .frame(maxHeight: model.maxResultHeight)
-            HStack {
-                Spacer()
-                if model.claude == nil { Button(L("Via Claude", "Через Claude"), action: onAskClaude)
-                        .help(L("More accurate in context, ~3 s", "Точнее по контексту, ~3 с")) }
-                Button(L("Copy", "Копировать")) { model.copyResult() }
-            }
+            results(apple: text, error: nil)
         case .needsPermission:
             Text(L("To read selected text, the cube needs Accessibility access.",
                     "Чтобы читать выделенный текст, кубику нужен доступ в «Универсальном доступе»."))
@@ -174,45 +153,83 @@ struct TranslationView: View {
         case .nothingSelected:
             Text(L("Select some text and press ⌃⌥T.", "Выделите текст и нажмите ⌃⌥T.")).font(.callout).foregroundStyle(.secondary)
         case .secureField:
-            Text(L("This is a password field; the cube doesn't read it.", "Это поле пароля, его кубик не читает.")).font(.callout).foregroundStyle(.secondary)
+            Text(L("The cube skips password fields.", "Кубик пропускает поля паролей.")).font(.callout).foregroundStyle(.secondary)
         case .clipboardBusy:
             Text(L("The clipboard holds data that can't be restored exactly (files, for example), so the selection isn't read here. Copy the text yourself and press ⌃⌥T again.",
                     "В буфере обмена данные, которые нельзя вернуть в точности (например, файлы), поэтому выделение здесь не читаю. Скопируйте текст сами и нажмите ⌃⌥T ещё раз."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .failed(let message):
-            original
-            Text(message).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-            claudeSection
-            if model.claude == nil {
-                HStack {
-                    Spacer()
-                    Button(L("Via Claude", "Через Claude"), action: onAskClaude)
-                }
-            }
+            results(apple: nil, error: message)
         }
     }
 
-    @ViewBuilder private var claudeSection: some View {
-        if let claude = model.claude {
-            Divider()
-            HStack(spacing: 6) {
-                Text("Claude").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                if case .running = claude { ProgressView().controlSize(.mini) }
+    private func results(apple: String?, error: String?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            original
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let apple {
+                        result(L("On this Mac", "На этом Mac"), apple)
+                    } else if let error {
+                        Text(error).font(.callout).foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let claude = model.claude {
+                        Divider()
+                        switch claude {
+                        case .running(let text):
+                            result("Claude", text, streaming: true)
+                        case .done(let text):
+                            result("Claude", text)
+                        case .failed(let message):
+                            Text(message).font(.callout).foregroundStyle(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            switch claude {
-            case .running(let text), .done(let text):
-                Text(text.isEmpty ? "…" : text).font(.body).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            case .failed(let message):
-                Text(message).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: model.maxResultHeight)
+            if case .running = model.claude {
+                Button(L("Stop Claude", "Остановить Claude"), action: onStopClaude)
+            } else if case .done = model.claude {
+                EmptyView()
+            } else {
+                Button(L("Translate with Claude", "Перевести через Claude"), action: onAskClaude)
+                    .help(L("Sends the original to Claude Code", "Отправит исходный текст в Claude Code"))
             }
+        }
+        .controlSize(.small)
+    }
+
+    private func result(_ name: String, _ text: String, streaming: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(name).font(.callout.weight(.semibold))
+                Spacer()
+                if streaming {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    CardCopy(title: L("Copy", "Скопировать"), text: text)
+                        .accessibilityHint(L("Translation from \(name)", "Перевод от \(name)"))
+                }
+            }
+            Text(verbatim: text.isEmpty ? "…" : text).font(.body).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     @ViewBuilder private var original: some View {
         if let plan = model.plan {
-            Text(plan.text).font(.callout).foregroundStyle(.secondary).lineLimit(3)
+            ScrollView {
+                Text(verbatim: plan.text).font(.callout).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: 76)
+            .cardSource()
         }
     }
 
@@ -246,10 +263,15 @@ final class Translator {
         self.pet = pet
         var closeAction: () -> Void = {}
         var claudeAction: () -> Void = {}
+        var stopAction: () -> Void = {}
         panel = TranslationPanel(content: TranslationView(model: model, onClose: { closeAction() },
-                                                          onAskClaude: { claudeAction() }))
+                                                          onAskClaude: { claudeAction() }, onStopClaude: { stopAction() }))
         closeAction = { [weak self] in self?.panel.close() }
         claudeAction = { [weak self] in self?.translateWithClaude() }
+        stopAction = { [weak self] in
+            self?.cancelClaude()
+            self?.model.stopClaude()
+        }
         model.onPhaseChange = { [weak self] in
             // Let SwiftUI lay out the new content first.
             DispatchQueue.main.async { self?.panel.refit() }
@@ -258,16 +280,21 @@ final class Translator {
             guard let self else { return }
             reading?.cancel()
             reading = nil
-            claudeTask?.cancel()
-            claudeTask = nil
+            cancelClaude()
             model.reset()
             pet.setTalking(false)
         }
     }
 
+    private func cancelClaude() {
+        claudeTask?.cancel()
+        claudeTask = nil
+    }
+
     func translateSelection() {
         // A second press while the selection is still being read is ignored (see SelectionReader).
         guard reading == nil else { return }
+        cancelClaude()
         model.reset()
         let request = model.request
         open()
@@ -296,6 +323,7 @@ final class Translator {
 
     /// Debug aid (`--translate-text "…"`): skip reading the selection.
     func translate(_ text: String) {
+        cancelClaude()
         model.reset()
         open()
         start(text)
@@ -331,11 +359,11 @@ final class Translator {
         claudeTask = Task { @MainActor [weak self] in
             let result = await ClaudeTranslation.run(claude: claude, text: plan.text, target: plan.target,
                                                      onText: onText, onDone: onDone, onLimits: onLimits)
-            guard let self else { return }
+            guard let self, request == model.request else { return }
             claudeTask = nil
-            guard request == model.request else { return }
+            guard case .running = model.claude else { return }
             switch result {
-            case .success(let text): if case .running = model.claude { model.claude = .done(text) }
+            case .success(let text): model.claude = .done(text)
             case .failure(.cancelled): break
             case .failure(.claude(let message)): model.claude = .failed("Claude: \(message)")
             case .failure(.noOutput): model.claude = .failed(L("Claude didn't answer.", "Claude ничего не ответил."))

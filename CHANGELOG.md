@@ -4,6 +4,12 @@ The project was built in milestones. Each milestone was merged into `main` after
 
 ## Unreleased
 
+### Changed
+- **Session card.** The oldest request gets the quick action. Switch both providers between 5 hours and 7 days, with reset times and a warning for either period.
+- **Questions and translation.** Copy a full reply, one code block or either translation. Draft a follow-up while Claude answers and stop a second translation without losing the first.
+- **Weekly recap.** Daily bars separate active time from waiting. Dots mark days with no activity and dashes mark future days.
+- **Quieter reminders.** A permission request gets one hop. Calls get two and a glance at the clock. Restore continuous movement in Settings → Behavior. At ×2 the desk clears when four or more agents are busy.
+
 ### Added
 - **Settings with a live preview.** Six sections, an animated pet preview at the pet’s real size, a separate paperclip color, animation pace and optional simplified ×2 details. Revert changes in one section while keeping your other edits.
 - **Session labels and limit meter.** Choose when folder paths appear and which agent’s limit the pet displays. Claude limit checks now default to manual. Automatic Haiku requests are opt-in. Existing limit reports still update the card.

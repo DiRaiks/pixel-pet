@@ -223,7 +223,7 @@ private struct LimitsSection: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(model.isProbing)
-                .help(L("Refresh limits", "Обновить лимиты"))
+                .help(L("Refresh limits (uses a Haiku request)", "Обновить лимиты с помощью запроса к Haiku"))
             }
             if model.codexEnabled {
                 LimitGroup(title: "Claude", limits: model.limits, probing: model.isProbing, now: model.now)

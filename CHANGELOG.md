@@ -5,6 +5,8 @@ The project was built in milestones. Each milestone was merged into `main` after
 ## Unreleased
 
 ### Added
+- **Settings with a live preview.** Six sections, an animated pet preview at the pet’s real size, a separate paperclip color, animation pace and optional simplified ×2 details. Revert changes in one section while keeping your other edits.
+- **Session labels and limit meter.** Choose when folder paths appear and which agent’s limit the pet displays. Claude limit checks now default to manual. Automatic Haiku requests are opt-in. Existing limit reports still update the card.
 - **Return to a session.** The status card shows the agent, host and a short folder path. Sessions in one folder have distinct IDs. Bring the running app forward, or copy a path or session ID. Click a notification to reveal the row when the host is unavailable.
 - **Reacts to what you do.** When no agent is working, the cube reacts to you: keys pop up over it and it nods while you type, it holds a gamepad over games, eats popcorn over videos and wears glasses over code. It also gets dizzy after fast Space switches, watches an app's icon bounce when it opens, waves goodbye to an app you used for a long time, waves off an ejected USB stick, waves at a copy of itself on a new display and flips a badge when the keyboard layout changes. It needs no permissions and reads only the time since your last key press, never the keys; the setting is Settings → "Notice what I'm doing".
 - **Codex subagents.** Agents that a Codex session starts now count as its subagents, as in Claude Code: a dot on its block, "+N sub." in the status card, and copies that pop out and come back. Codex's own helper threads (approval review, compaction) still don't show.

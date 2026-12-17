@@ -25,7 +25,7 @@ public struct SessionTarget: Equatable, Sendable {
     }
 
     /// Keep a parent and the project, adding ancestors only where the suffix is ambiguous.
-    func labels(among peers: [SessionTarget]) -> (path: String?, id: String?) {
+    func labels(among peers: [SessionTarget], mode: SessionPaths = .always) -> (path: String?, id: String?) {
         let parts = path?.split(separator: "/") ?? []
         var depth = 2
         let paths = peers.map { $0.path?.split(separator: "/") ?? [] }
@@ -34,12 +34,13 @@ public struct SessionTarget: Equatable, Sendable {
         }) {
             depth += 1
         }
-        let label = parts.isEmpty ? nil : parts.suffix(depth).joined(separator: "/")
-        let sameFolder = zip(peers, paths).filter { $0.1 == parts }.map { $0.0.sessionID }
-        guard sameFolder.count > 1 || path == nil else { return (label, nil) }
+        let showPath = mode == .always || (mode == .duplicates && peers.count > 1)
+        let label = showPath && !parts.isEmpty ? parts.suffix(depth).joined(separator: "/") : nil
+        let similar = zip(peers, paths).filter { !showPath || $0.1 == parts }.map { $0.0.sessionID }
+        guard similar.count > 1 || path == nil else { return (label, nil) }
         // Time-based UUIDs often share the first several characters.
         var length = 6
-        while length < sessionID.count && sameFolder.contains(where: {
+        while length < sessionID.count && similar.contains(where: {
             $0 != sessionID && $0.suffix(length) == sessionID.suffix(length)
         }) {
             length += 1

@@ -192,12 +192,12 @@ There are three sources, merged window by window. Within one window, usage only 
 2. **Statusline snapshots** from terminal sessions.
 3. **The last known limits**, saved in the config, so the panel is not empty after a restart.
 
-When nothing else reports limits, `LimitsProbe` runs a one-word `claude -p` with haiku and no tools. `ProbePolicy` allows it at these points:
+`LimitsProbe` runs a one-word `claude -p` request with Haiku and no tools. By default only an explicit refresh can spend quota. `ProbePolicy` checks `automaticClaudeChecks` before the Claude executable is located. Incoming observations from the status line and other requests are merged in either mode.
 
 | Trigger | Condition |
 |---|---|
-| Launch, or opening the panel | Only if the known limits are older than 10 minutes |
-| Agents are active | Only if both the known limits and the last probe are older than 30 minutes |
+| Launch, or opening the panel | Automatic mode with readings older than 10 minutes |
+| Agents are active | Automatic mode when the readings and last probe are both older than 30 minutes |
 | Manual refresh | Any time the gates below allow |
 
 Gates for every trigger, manual refresh included:
@@ -301,7 +301,7 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
 
   Approval prompts are not written to the files, so Codex sessions never show as waiting.
 - **State.** `AgentMonitor` keeps Codex sessions in a second `SessionRegistry`, without the silent-work timeout. Codex writes `turn_aborted` when a turn is stopped, so a quiet turn (a long build) stays working.
-  - The pet's mood uses both registries (a failing or working Codex agent shows like a Claude one). The drained body and the low-limit look stay tied to Claude's limits.
+  - The pet's mood uses both registries (a failing or working Codex agent shows like a Claude one). The selected meter drives drain, low-limit and refill independently of the card and menu. A disabled Codex watcher supplies no meter reading.
   - Only events at most 10 s old trigger reactions, and catch-up batches never do. So turns found in a file read late are not celebrated.
   - Batches from a watcher that was switched off are dropped.
 - **Limits.** Besides the `token_count` lines, `CodexLimitsProbe` asks a short-lived `codex app-server` over JSON-RPC (`initialize`, `initialized`, `account/rateLimits/read`). It runs at launch and when the panel opens, under the same `ProbePolicy` rules as Claude's probe. It makes no model request. The server quits when its input closes, so `ClaudeProcess` keeps the input open (`until`) and stops the process once the answer arrives.
@@ -553,7 +553,7 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
   - The quick-question card accepts typing without activating the app.
 - **Edit menu.** A minimal one is installed, so that ⌘C/⌘V/⌘A/⌘Z and ⌘W work in text fields of an accessory app.
 - **Hotkeys.** They are global and registered with Carbon `RegisterEventHotKey`, which needs no permissions.
-- **Settings and onboarding.** Both are SwiftUI views over an `@Observable` `SettingsModel`. Launch at login uses `SMAppService.mainApp`, including the "requires approval" case.
+- **Settings and onboarding.** Both use the same SwiftUI `@Observable` `SettingsModel`. The settings window records reversible preferences by section on opening. Refocusing only refreshes current values. Restoring a section runs the ordinary property setters and their callbacks. The three preview poses use a separate `PetPlayer` and `SpriteFactory` frames. Switching sections or closing the window stops playback. Reduce Motion freezes the preview. Launch at login uses `SMAppService.mainApp`, including the "requires approval" case.
 - **Single instance.** A second copy of the app quits at launch, so two pets never compete for the socket.
 
 ## Configuration
@@ -579,6 +579,12 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
 | `activityReactions` | true | Notice Spaces, typing, the app in front, apps opening and quitting, USB sticks, displays, the keyboard layout |
 | `skin` / `accessory` | `lavender` / `none` | Look |
 | `figure` | `cube` | `cube`, `lidman` (LM) or `clip` (the paperclip); LM ignores `skin` and `accessory`, the paperclip only `accessory` |
+| `clipSkin` | none | The paperclip uses `skin` until its first color choice |
+| `animationPace` | `normal` | Loop speed, `calm`, `normal` or `lively`. One-shots and Reduce Motion keep their original timing |
+| `simplifySmall` | false | Hide desk decorations at ×2, keeping tool and layout cues |
+| `sessionPaths` | `duplicates` | Short paths for matching names, `always` or `onDemand`. Expanded rows retain full paths |
+| `meterSource` | `claude` | The pet can show `claude`, `codex` or `off` |
+| `automaticClaudeChecks` | false | Allow background Haiku checks for stale readings |
 | `watchCodex` | true | Follow Codex sessions and limits |
 | `touchHint` | true | Show when a YubiKey waits for a touch |
 | `checkUpdates` | true | Look for a new version once a day (downloaded app only) |

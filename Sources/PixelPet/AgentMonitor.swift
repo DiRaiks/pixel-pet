@@ -118,7 +118,7 @@ final class AgentMonitor {
         refresh()
         // Learn the limits shortly after launch, once things settle (skipped if the remembered ones are fresh).
         launchProbe = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(3))
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
             self?.probeLimits(.launch)
             self?.probeCodexLimits(.launch)
         }
@@ -369,7 +369,8 @@ final class AgentMonitor {
     /// cooldown after success, growing backoff after failures).
     func probeLimits(_ reason: ProbePolicy.Reason) {
         let now = Date()
-        guard probePolicy.allows(reason, now: now, limitsObservedAt: limits?.observedAt) else { return }
+        guard probePolicy.allows(reason, now: now, limitsObservedAt: limits?.observedAt,
+                                 automatic: pet.config.automaticClaudeChecks) else { return }
         probePolicy.started(at: now)
         guard let claude = ClaudeLocator.find() else {
             probePolicy.finished(success: false)
@@ -386,6 +387,10 @@ final class AgentMonitor {
         }
     }
 
+    func preferencesChanged() {
+        refresh(noticing: false)
+    }
+
     /// `noticing: false` for catch-up: blocks may change, but the pet doesn't look over at history.
     private func refresh(noticing: Bool = true) {
         let now = Date()
@@ -399,11 +404,12 @@ final class AgentMonitor {
             onNotice?(key, nil, .clear, key.hasPrefix("codex-"))
         }
         let current = limits?.current(at: now)
-        // The mood follows every agent; the drained body and the low-limit look stay Claude's.
-        pet.setMood(PetBrain.baseState(for: sessions + codex, limits: limits, now: now))
+        // Changing the meter never changes either service's readings in the card or the menu.
+        let meter = pet.config.meterSource.limits(claude: current, codex: codexWatcher == nil ? nil : codexLimits?.current(at: now))
+        pet.setMood(PetBrain.baseState(for: sessions + codex, limits: meter, now: now))
         pet.setAgents(PetBrain.cubes(for: sessions, now: now), codex: PetBrain.cubes(for: codex, now: now),
                       noticing: noticing)
-        pet.setDrain(current?.drainRows(interior: Self.drainInterior) ?? 0)
+        pet.setDrain(meter?.drainRows(interior: Self.drainInterior) ?? 0)
         // Desk props grow over the whole stretch of work, across turns and short pauses.
         workSession.update(working: (sessions + codex).contains { $0.status == .working }, now: now)
         pet.setWorkStage(WorkStage.stage(worked: workSession.worked(now: now)))
@@ -411,19 +417,19 @@ final class AgentMonitor {
         pet.setWaitingSince((sessions + codex).filter { $0.status == .waiting }.compactMap(\.waitingSince).min())
         let active = PetBrain.activeCount(sessions + codex)
         onChange?(active, current, codexWatcher == nil ? nil : codexLimits?.current(at: now))
-        status.sessions = SessionList(claude: sessions, codex: codex, now: now)
+        status.sessions = SessionList(claude: sessions, codex: codex, now: now, paths: pet.config.sessionPaths)
         status.limits = limits
         if noticing {
-            noticeMoments(sessions: sessions + codex, fiveHour: current?.fiveHour, now: now)
+            noticeMoments(sessions: sessions + codex, fiveHour: meter?.fiveHour, now: now)
         } else {
             subagentMoments.prime(count: PetBrain.subagentCount(sessions + codex))
         }
-        lastFiveHour = current?.fiveHour
+        lastFiveHour = meter?.fiveHour
         status.codexLimits = codexLimits
         status.codexEnabled = codexWatcher != nil
         status.hooksConnected = hooks.isInstalled
         status.now = now
-        if PetBrain.activeCount(sessions) > 0 { probeLimits(.busy) }
+        if noticing, PetBrain.activeCount(sessions) > 0 { probeLimits(.busy) }
         scheduleRefresh(sessions + codex, now, extra: workSession.nextChange(now: now))
     }
 

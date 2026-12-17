@@ -243,9 +243,13 @@ final class PetController {
 
     /// Settings changes: save, re-decide the resting state, let desktop reactions re-check.
     func updateConfig(_ change: (inout PetConfig) -> Void) {
+        let previousPace = config.animationPace
+        let previousDetails = config.simplifySmall
         change(&config)
         persist()
         applyRest()
+        if previousPace != config.animationPace { updateClock() }
+        if previousDetails != config.simplifySmall { render() }
         onPlacementChange?()
     }
 
@@ -261,9 +265,17 @@ final class PetController {
         let side = Self.spriteSize * Double(scale)
         view.scale = CGFloat(scale)
         panel.setFrame(NSRect(x: anchor.x - side / 2, y: anchor.y, width: side, height: side), display: true)
-        config.origin = PetPoint(panel.frame.origin)
-        placeOnScreen()
-        persistOrigin()
+        // The home position belongs to the menu bar, never overwrite the saved desktop position with it.
+        if config.isHome {
+            placeOnScreen()
+            persist()
+            onPlacementChange?()
+        } else {
+            config.origin = PetPoint(panel.frame.origin)
+            placeOnScreen()
+            persistOrigin()
+        }
+        render()
     }
 
     // MARK: Agents
@@ -621,7 +633,7 @@ final class PetController {
         case .newYear: props.insert(.fir)
         case nil: break
         }
-        return props
+        return props.forDisplay(scale: config.scale, simplifySmall: config.simplifySmall)
     }
 
     /// The tool the latest working Claude session runs, shown in a bubble while typing. It lingers 2.5 s
@@ -865,8 +877,9 @@ final class PetController {
     }
 
     /// Character, skin or accessory changed in settings: redraw everything in the new look.
-    func setLook(skin: String, accessory: String, figure: String) {
+    func setLook(skin: String, clipSkin: String?, accessory: String, figure: String) {
         config.skin = skin
+        config.clipSkin = clipSkin
         config.accessory = accessory
         config.figure = figure
         persist()
@@ -877,7 +890,7 @@ final class PetController {
     /// The look for the settings and the day, plus what the Mac puts on the pet: headphones while they're
     /// connected, a party hat on Friday evening.
     static func look(from config: PetConfig, on date: Date = Date(), headphones: Bool = false) -> Look {
-        var look = Look.resolve(skin: config.skin, accessory: config.accessory, figure: config.figure, on: date)
+        var look = Look.resolve(skin: config.activeSkin, accessory: config.accessory, figure: config.figure, on: date)
         if headphones { look.extras.insert(.headphones) }
         if config.macReactions, PartyTime.isOn(at: date) { look.extras.insert(.partyHat) }
         return look
@@ -1230,6 +1243,10 @@ final class PetController {
         !config.isHidden && panel.occlusionState.contains(.visible)
     }
 
+    private var animationRate: Double {
+        config.animationPace.rate(for: player.state, reduceMotion: reduceMotion)
+    }
+
     /// Runs the frame timer only while the pet is visible, at the current state's frame rate.
     /// One wake-up per frame, exactly when the current frame ends (every frame has its own duration).
     /// While agent cubes are on screen the clock also keeps their 10 Hz beat.
@@ -1244,7 +1261,7 @@ final class PetController {
         if !fromTick {
             if wasRunning {
                 // Account for time already spent in this frame, so outside calls never stretch it.
-                if player.advance(by: now - lastTick) { render() }
+                if player.advance(by: (now - lastTick) * animationRate) { render() }
             } else {
                 // Resuming after being hidden or occluded: no instant catch-up fidget either.
                 nextFidget = Date().addingTimeInterval(Self.fidgetDelay())
@@ -1253,7 +1270,8 @@ final class PetController {
             lastTick = now
         }
         let animatedCubes = !(agents.isEmpty && codexAgents.isEmpty) && !config.isHome && !reduceMotion
-        let delay = max(0.008, animatedCubes ? min(player.timeToNextFrame, 0.1) : player.timeToNextFrame)
+        let untilFrame = player.timeToNextFrame / animationRate
+        let delay = max(0.008, animatedCubes ? min(untilFrame, 0.1) : untilFrame)
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -1264,7 +1282,7 @@ final class PetController {
 
     private func tick() {
         let now = CACurrentMediaTime()
-        let changed = player.advance(by: now - lastTick)
+        let changed = player.advance(by: (now - lastTick) * animationRate)
         lastTick = now
         if changed { render() }
         if !(agents.isEmpty && codexAgents.isEmpty), !config.isHome, !reduceMotion { renderAgents() }

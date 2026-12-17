@@ -43,13 +43,13 @@ public struct SessionList: Equatable, Sendable {
         rows.first { $0.id == id } ?? finished.first { $0.id == id }
     }
 
-    public init(claude: [AgentSession], codex: [AgentSession], now: Date) {
+    public init(claude: [AgentSession], codex: [AgentSession], now: Date, paths: SessionPaths = .always) {
         let sessions = claude.map { (Row.Source.claude, $0) } + codex.map { (Row.Source.codex, $0) }
         let targets = sessions.map { SessionTarget(sessionID: $1.id, cwd: $1.cwd, host: $1.host) }
         let groups = Dictionary(grouping: targets) { AgentSession.projectName(for: $0.path) }
         let all = zip(sessions, targets).map { pair, target in
             let peers = groups[AgentSession.projectName(for: target.path)] ?? []
-            let labels = target.labels(among: peers)
+            let labels = target.labels(among: peers, mode: paths)
             return Row(source: pair.0, session: pair.1, target: target, shortPath: labels.path, shortID: labels.id)
         }
         let sorted = all.sorted { $0.precedes($1, at: now) }

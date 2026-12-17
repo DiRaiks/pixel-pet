@@ -319,8 +319,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settingsModel = SettingsModel(pet: pet, hooks: hooks)
         self.settingsModel = settingsModel
         settingsModel.onWatchCodex = { [weak agents] on in agents?.setWatchingCodex(on) }
+        settingsModel.onAgentDisplay = { [weak agents] in agents?.preferencesChanged() }
         settingsModel.onApproveFromPet = { [weak self] in self?.permissions?.settingsChanged() }
-        let settings = AppWindow(title: L("Pixel Pet Settings", "Pixel Pet — настройки"), content: SettingsView(model: settingsModel))
+        let settings = AppWindow(title: L("Pixel Pet Settings", "Pixel Pet — настройки"),
+                                 content: SettingsView(model: settingsModel),
+                                 preferredSize: NSSize(width: 760, height: 600))
+        settings.onOpen = { settingsModel.beginEditing() }
+        settings.onClose = { settingsModel.endEditing() }
         settings.onKey = { settingsModel.refresh() }
         settings.onPoll = { settingsModel.refreshAccessibility() }
         var openSettings: () -> Void = {}

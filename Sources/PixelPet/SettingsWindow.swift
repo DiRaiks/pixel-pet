@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Observation
 import PetCore
 import PetSprites
@@ -38,8 +39,33 @@ final class SettingsModel {
     var askModel = "haiku" { didSet { update { $0.askModel = askModel } } }
     var figure = "cube" { didSet { if !loading, figure != oldValue { applyLook() } } }
     var skin = "lavender" { didSet { if !loading, skin != oldValue { applyLook() } } }
+    var clipSkin: String? { didSet { if !loading, clipSkin != oldValue { applyLook() } } }
+    var selectedSkin: String {
+        get { figure == Figure.clip.rawValue ? clipSkin ?? skin : skin }
+        set {
+            if figure == Figure.clip.rawValue { clipSkin = newValue } else { skin = newValue }
+        }
+    }
     var accessory = "none" { didSet { if !loading, accessory != oldValue { applyLook() } } }
-    private func applyLook() { pet.setLook(skin: skin, accessory: accessory, figure: figure) }
+    private func applyLook() { pet.setLook(skin: skin, clipSkin: clipSkin, accessory: accessory, figure: figure) }
+    var animationPace = AnimationPace.normal { didSet { update { $0.animationPace = animationPace } } }
+    var simplifySmall = false { didSet { update { $0.simplifySmall = simplifySmall } } }
+    var automaticClaudeChecks = false { didSet { update { $0.automaticClaudeChecks = automaticClaudeChecks } } }
+    var sessionPaths = SessionPaths.duplicates {
+        didSet {
+            guard !loading, sessionPaths != oldValue else { return }
+            update { $0.sessionPaths = sessionPaths }
+            onAgentDisplay?()
+        }
+    }
+    var meterSource = MeterSource.claude {
+        didSet {
+            guard !loading, meterSource != oldValue else { return }
+            update { $0.meterSource = meterSource }
+            onAgentDisplay?()
+        }
+    }
+    @ObservationIgnored var onAgentDisplay: (() -> Void)?
     var logEvents = false { didSet { if !loading, logEvents != oldValue { pet.setLogEvents(logEvents) } } }
     var watchCodex = true {
         didSet {
@@ -159,6 +185,10 @@ final class SettingsModel {
     var hooksConnected = false
     var statusLine = HookSettings.StatusLineState.absent
     var accessibility = false
+    var microphone = AVAuthorizationStatus.notDetermined
+    var page = SettingsPage.appearance
+    var isOpen = false
+    private var original: [SettingsPage: [SettingChange]] = [:]
     var message: String?
     @ObservationIgnored private var loading = false
 
@@ -182,9 +212,15 @@ final class SettingsModel {
         foreignLanguage = c.foreignLanguage
         speechLanguage = c.speechLanguage
         askModel = c.askModel
-        figure = c.figure
-        skin = c.skin
-        accessory = c.accessory
+        figure = Figure(rawValue: c.figure)?.rawValue ?? Figure.cube.rawValue
+        skin = c.skin == Look.daily ? c.skin : Skin.named(c.skin).name
+        clipSkin = c.clipSkin.flatMap { name in Choices.skins.contains { $0.name == name } ? name : nil }
+        animationPace = c.animationPace
+        simplifySmall = c.simplifySmall
+        sessionPaths = c.sessionPaths
+        meterSource = c.meterSource
+        automaticClaudeChecks = c.automaticClaudeChecks
+        accessory = c.accessory == Look.daily ? c.accessory : (Accessory(rawValue: c.accessory) ?? .none).rawValue
         logEvents = c.logEvents
         watchCodex = c.watchCodex
         approveFromPet = c.approveFromPet
@@ -205,12 +241,14 @@ final class SettingsModel {
         launchAtLogin = LaunchAtLogin.isEnabled
         hooksConnected = hooks.isInstalled
         statusLine = hooks.statusLineState
-        accessibility = SelectionReader.isTrusted
+        refreshAccessibility()
         message = nil
     }
 
     /// The cheap check worth polling while a window is open: permissions change in System Settings.
     func refreshAccessibility() {
+        let access = AVCaptureDevice.authorizationStatus(for: .audio)
+        if access != microphone { microphone = access }
         let trusted = SelectionReader.isTrusted
         if trusted != accessibility { accessibility = trusted }
     }
@@ -282,220 +320,6 @@ enum Choices {
     }
 }
 
-struct SettingsView: View {
-    @Bindable var model: SettingsModel
-
-    var body: some View {
-        Form {
-            Section(L("Pet", "Кубик")) {
-                Picker("Language / Язык", selection: $model.uiLanguage) {
-                    ForEach(UILanguage.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Picker(L("Size", "Размер"), selection: $model.scale) {
-                    ForEach(Array(PetConfig.scaleRange), id: \.self) { Text("×\($0)").tag($0) }
-                }
-                Picker(L("Character", "Персонаж"), selection: $model.figure) {
-                    ForEach(Choices.figures, id: \.name) { Text($0.title).tag($0.name) }
-                }
-                // LM keeps his own colors; neither he nor the paperclip wears anything on top.
-                Picker(L("Color", "Цвет"), selection: $model.skin) {
-                    ForEach(Choices.skins, id: \.name) { Text($0.title).tag($0.name) }
-                }
-                .disabled(model.figure == Figure.lidman.rawValue)
-                Picker(L("Accessory", "Аксессуар"), selection: $model.accessory) {
-                    ForEach(Choices.accessories, id: \.name) { Text($0.title).tag($0.name) }
-                }
-                .disabled(model.figure != Figure.cube.rawValue)
-                Toggle(L("Do not disturb (⌃⌥P)", "Не беспокоить (⌃⌥P)"), isOn: $model.doNotDisturb)
-                Toggle(L("Desktop reactions", "Реагировать на рабочий стол"), isOn: $model.desktopReactions)
-                    .help(L("Eyes follow the cursor, glances at the window you switch to, fades over fullscreen apps",
-                             "Глаза за курсором, взгляд на новое окно, полупрозрачность над полноэкранными приложениями"))
-                Toggle(L("React to the Mac", "Реагировать на Mac"), isOn: $model.macReactions)
-                    .help(L("Headphones, music, mic or camera in use, heat, low power, the network, a full battery, screenshots, the theme, Friday evening. Only on/off signals, no content",
-                             "Наушники, музыка, занятый микрофон или камера, перегрев, энергосбережение, сеть, полная батарея, скриншоты, тема, вечер пятницы. Только сигналы вкл/выкл, без содержимого"))
-                Toggle(L("Notice what I'm doing", "Замечать, чем я занят"), isOn: $model.activityReactions)
-                    .help(L("While no agent works: Spaces, typing, games, videos and code in front, apps opening and quitting, USB sticks, a new display, the keyboard layout. Only the time since the last key press is read, never the keys",
-                             "Пока агенты стоят: рабочие столы, набор текста, игры, видео и код на переднем плане, запуск и закрытие программ, флешки, новый монитор, раскладка. Читается только время с последнего нажатия, не сами клавиши"))
-                Toggle(L("Hookah breaks", "Кальян на перерывах"), isOn: $model.hookah)
-                    .help(L("Now and then, when idle or after a big task, the cube smokes a hookah",
-                             "Иногда в покое и после больших задач кубик курит кальян"))
-                Picker(L("Fall asleep after", "Засыпать без активности"), selection: $model.sleepAfterMinutes) {
-                    ForEach(Choices.sleep, id: \.minutes) { Text($0.title).tag($0.minutes) }
-                }
-                Toggle(L("Launch at login", "Запускать при входе в систему"), isOn: Binding(
-                    get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
-            }
-            Section("Claude Code") {
-                LabeledContent(L("Hooks", "Хуки")) {
-                    HStack {
-                        StatusDot(ok: model.hooksConnected)
-                        Text(model.hooksConnected ? L("connected", "подключены") : L("not connected", "не подключены")).foregroundStyle(.secondary)
-                        Button(model.hooksConnected ? L("Disconnect", "Отключить") : L("Connect…", "Подключить…")) { model.toggleHooks() }
-                    }
-                }
-                LabeledContent(L("Terminal statusline", "Statusline в терминале")) {
-                    HStack {
-                        switch model.statusLine {
-                        case .ours:
-                            StatusDot(ok: true)
-                            Text(L("the cube's", "кубика")).foregroundStyle(.secondary)
-                        case .foreign:
-                            StatusDot(ok: true)
-                            Text(L("yours, left as is", "ваша, не трогаю")).foregroundStyle(.secondary)
-                        case .absent:
-                            StatusDot(ok: false)
-                            Text(L("none", "нет")).foregroundStyle(.secondary)
-                            if model.hooksConnected { Button(L("Add", "Добавить")) { model.addStatusLine() } }
-                        }
-                    }
-                }
-                Picker(L("Model for questions (⌃⌥K)", "Модель для вопросов (⌃⌥K)"), selection: $model.askModel) {
-                    ForEach(Choices.models, id: \.self) { Text($0).tag($0) }
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Where to answer permission requests", "Где отвечать на запросы разрешений"))
-                    Picker(L("Where to answer permission requests", "Где отвечать на запросы разрешений"),
-                           selection: $model.approveFromPet) {
-                        Text(L("In the original app", "В исходном приложении")).tag(false)
-                        Text(L("In Pixel Pet", "В кубике")).tag(true)
-                    }
-                    .labelsHidden().pickerStyle(.segmented)
-                    Text(model.approveFromPet
-                         ? L("Allow or deny in the card. After 60 seconds Claude Code takes over.",
-                             "Разрешить или запретить можно в карточке. Через 60 секунд запрос вернётся в Claude Code.")
-                         : L("Answer in Claude Code right away. The pet shows which session is waiting.",
-                             "Отвечайте сразу в Claude Code. Кубик покажет, какая сессия ждёт."))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Toggle(L("Event log (~/.pixelpet/events.log)", "Журнал событий (~/.pixelpet/events.log)"), isOn: $model.logEvents)
-                    .help(L("Only session ids, projects and event names, no text", "Только id сессий, проекты и имена событий, без текстов"))
-            }
-            Section(L("Calls", "Звонки")) {
-                Toggle(L("Remind about calls", "Напоминать о звонках"), isOn: $model.meetingAlerts)
-                    .help(L("5 minutes before a meeting with a call link the cube puts on a headset, and an alarm rings in the last minute",
-                             "За 5 минут до встречи со ссылкой на звонок кубик надевает гарнитуру, в последнюю минуту звенит будильник"))
-                if model.meetingAlerts {
-                    LabeledContent(L("Calendars", "Календари")) {
-                        HStack {
-                            switch model.calendarAccess {
-                            case .granted:
-                                StatusDot(ok: model.calendarCount > 0)
-                                Text(model.calendarCount > 0
-                                     ? L("visible: \(model.calendarCount)", "видно: \(model.calendarCount)")
-                                     : L("none: add an account in Internet Accounts", "ни одного: добавьте аккаунт в «Учётных записях интернета»"))
-                                    .foregroundStyle(.secondary)
-                            case .denied:
-                                StatusDot(ok: false)
-                                Text(L("no access", "нет доступа")).foregroundStyle(.secondary)
-                                Button(L("Open Settings…", "Открыть настройки…")) { MeetingMonitor.openPrivacySettings() }
-                            case .limited:
-                                StatusDot(ok: false)
-                                Text(L("limited access: full access needed", "доступ ограничен: нужен полный")).foregroundStyle(.secondary)
-                                Button(L("Open Settings…", "Открыть настройки…")) { MeetingMonitor.openPrivacySettings() }
-                            case .notAsked:
-                                Text(L("no access", "нет доступа")).foregroundStyle(.secondary)
-                                Button(L("Allow…", "Разрешить…")) { model.onRequestCalendar?() }
-                            }
-                        }
-                    }
-                }
-            }
-            Section(L("Notifications", "Уведомления")) {
-                Picker(L("Notifications", "Уведомления"), selection: $model.notifications) {
-                    Text(L("Off", "Выключены")).tag(NotificationMode.off)
-                    Text(L("When the cube can't be seen", "Когда кубика не видно")).tag(NotificationMode.whenHidden)
-                    Text(L("Always", "Всегда")).tag(NotificationMode.always)
-                }
-                .help(L("Silent banners when an agent needs permission or an answer, finishes a long turn or fails. Only the project and what happened, never commands or files. The YubiKey has its own switch below",
-                         "Баннеры без звука, когда агент ждёт разрешения или ответа, закончил долгий ход или упал. Только проект и что случилось, без команд и файлов. У YubiKey свой переключатель ниже"))
-                if model.notifications != .off, model.notificationsAllowed == false {
-                    HStack {
-                        Text(L("Notifications are off for Pixel Pet in System Settings", "Уведомления для Pixel Pet выключены в Системных настройках"))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button(L("Open…", "Открыть…")) { Notifier.openSystemSettings() }
-                    }
-                }
-            }
-            Section(L("Breaks", "Перерывы")) {
-                Picker(L("Remind about a break", "Напоминать о перерыве"), selection: $model.breakMinutes) {
-                    ForEach(BreakClock.choices, id: \.self) { minutes in
-                        Text(minutes == 0 ? L("Off", "Выключено") : L("Every \(minutes) min", "Каждые \(minutes) мин")).tag(minutes)
-                    }
-                }
-                .help(L("After this long at the Mac without 5 minutes away, the cube yawns and holds up a mug. A click puts it off for 15 minutes. Any keyboard or mouse input counts as work; what you do isn't looked at",
-                         "Если столько проработать без 5 минут вдали от Mac, кубик зевает и показывает кружку. Клик откладывает на 15 минут. Работой считается любой ввод с клавиатуры и мыши; что именно ты делаешь, не смотрится"))
-            }
-            if model.updatesAvailable {
-                Section(L("Updates", "Обновления")) {
-                    Toggle(L("Check for updates", "Проверять обновления"), isOn: $model.checkUpdates)
-                        .help(L("Once a day asks GitHub whether there's a newer version. Nothing about you or your agents is sent. Off: no requests at all",
-                                 "Раз в день спрашивает у GitHub, нет ли новой версии. Ничего о вас и агентах не отправляется. Выключено: никаких запросов"))
-                    Toggle(L("Install updates automatically", "Устанавливать обновления автоматически"), isOn: $model.installUpdates)
-                        .disabled(!model.checkUpdates)
-                        .help(L("Downloads a new version in the background and installs it when Pixel Pet quits",
-                                 "Скачивает новую версию в фоне и ставит её, когда Pixel Pet закрывается"))
-                }
-            }
-            Section(L("Weekly recap", "Итоги недели")) {
-                Toggle(L("Keep a weekly recap", "Собирать итоги недели"), isOn: $model.weeklyRecap)
-                    .help(L("Day sums in ~/.pixelpet/stats.json: agent time, turns and steps per project folder, waits, the 5-hour limit. No commands, files or text; kept 8 weeks. On Mondays the cube brings a newspaper",
-                             "Суммы по дням в ~/.pixelpet/stats.json: время агентов, ходы и шаги по папкам проектов, ожидания, лимит 5 ч. Без команд, файлов и текстов; хранится 8 недель. По понедельникам кубик приносит газету"))
-                Button(L("Clear statistics", "Очистить статистику")) { model.onClearStats?() }
-            }
-            Section("YubiKey") {
-                Toggle(L("Show when the key waits for a touch", "Подсказывать касание ключа"), isOn: $model.touchHint)
-                    .help(L("When the key waits for a touch to sign with GPG, the cube takes it out and shows it. Reads only that system log message",
-                             "Когда ключ ждёт касания для GPG-подписи, кубик достаёт его и показывает. Читает только это сообщение системного журнала"))
-                Toggle(L("Also send a notification", "Ещё и уведомлением"), isOn: $model.touchNotification)
-                    .disabled(!model.touchHint)
-                    .help(L("A silent banner while the key waits, even when the cube is in sight. Off: only the cube shows it",
-                             "Баннер без звука, пока ключ ждёт касания, даже когда кубик на виду. Выключено: показывает только кубик"))
-            }
-            Section("Codex") {
-                Toggle(L("Follow Codex agents", "Следить за агентами Codex"), isOn: $model.watchCodex)
-                    .help(L("Reads ~/.codex/sessions: Codex cubes on the left, Codex limits in the panel. Installs nothing",
-                             "Читает ~/.codex/sessions: кубики Codex слева, лимиты Codex в панели. Ничего не устанавливает"))
-            }
-            Section(L("Translation (⌃⌥T)", "Перевод (⌃⌥T)")) {
-                Picker(L("My language", "Мой язык"), selection: $model.nativeLanguage) {
-                    ForEach(Choices.languages, id: \.code) { Text($0.name).tag($0.code) }
-                }
-                Picker(L("Translate my language into", "Переводить мой язык на"), selection: $model.foreignLanguage) {
-                    ForEach(Choices.languages, id: \.code) { Text($0.name).tag($0.code) }
-                }
-                LabeledContent(L("Access to selected text", "Доступ к выделенному тексту")) {
-                    HStack {
-                        StatusDot(ok: model.accessibility)
-                        Text(model.accessibility ? L("granted", "есть") : L("none", "нет")).foregroundStyle(.secondary)
-                        if !model.accessibility { Button(L("Allow…", "Разрешить…")) { model.requestAccessibility() } }
-                    }
-                }
-            }
-            Section(L("Listening", "Слушать")) {
-                Toggle(L("Listen to the mic (⌃⌥L, or press and hold the cube)", "Слушать микрофон (⌃⌥L или зажать кубик)"),
-                       isOn: $model.listening)
-                    .help(L("Asks for the microphone the first time it listens",
-                             "Попросит доступ к микрофону, когда начнёт слушать в первый раз"))
-                if model.listening {
-                    Picker(L("I speak", "Я говорю на"), selection: $model.speechLanguage) {
-                        Text(L("My language", "Моём языке")).tag("")
-                        ForEach(Choices.languages, id: \.code) { Text($0.name).tag($0.code) }
-                    }
-                    .help(L("Recognized on this Mac; the language model is downloaded once. Nothing is recorded or sent anywhere",
-                             "Распознаётся на этом Mac, языковая модель скачивается один раз. Ничего не записывается и никуда не отправляется"))
-                }
-            }
-            if let message = model.message {
-                Text(message).font(.callout).foregroundStyle(.red)
-            }
-        }
-        .formStyle(.grouped)
-        // Not pinned to its full height: the window caps it to the screen and the form scrolls.
-        .frame(width: 480)
-    }
-}
-
 struct StatusDot: View {
     let ok: Bool
     var body: some View {
@@ -507,6 +331,7 @@ struct StatusDot: View {
 @MainActor
 final class AppWindow<Content: View>: NSObject, NSWindowDelegate {
     let window: NSWindow
+    var onOpen: (() -> Void)?
     var onKey: (() -> Void)?
     var onPoll: (() -> Void)?
     var onClose: (() -> Void)?
@@ -514,12 +339,14 @@ final class AppWindow<Content: View>: NSObject, NSWindowDelegate {
     private var lastRefresh = Date.distantPast
 
     /// Measures how tall the content wants to be, laid out at its full height.
-    private let measure: NSHostingView<AnyView>
+    private let measure: NSHostingView<AnyView>?
+    private let preferredSize: NSSize?
 
-    init(title: String, content: Content) {
+    init(title: String, content: Content, preferredSize: NSSize? = nil) {
+        self.preferredSize = preferredSize
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
-        measure = NSHostingView(rootView: AnyView(content.fixedSize(horizontal: false, vertical: true)))
+        measure = preferredSize == nil ? NSHostingView(rootView: AnyView(content.fixedSize(horizontal: false, vertical: true))) : nil
         super.init()
         window.title = title
         window.isReleasedWhenClosed = false
@@ -531,15 +358,21 @@ final class AppWindow<Content: View>: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        refresh()
-        // As tall as the content wants, but never beyond the screen (minus a margin); width stays fixed.
-        let wanted = measure.fittingSize
-        let screen = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
-        let height = min(wanted.height, (screen * 0.9).rounded())
-        window.setContentSize(NSSize(width: wanted.width, height: height))
-        window.contentMinSize = NSSize(width: wanted.width, height: min(height, 320))
-        window.contentMaxSize = NSSize(width: wanted.width, height: wanted.height)
-        if !window.isVisible { window.center() }
+        if !window.isVisible {
+            lastRefresh = .distantPast
+            refresh()
+            onOpen?()
+            let wanted = preferredSize ?? measure?.fittingSize ?? window.frame.size
+            let screen = (window.screen ?? NSScreen.main)?.visibleFrame.size ?? NSSize(width: 1024, height: 800)
+            let height = min(wanted.height, (screen.height * 0.9).rounded())
+            let width = min(wanted.width, screen.width - 24)
+            window.setContentSize(NSSize(width: width, height: height))
+            window.contentMinSize = NSSize(width: width, height: min(height, 320))
+            window.contentMaxSize = NSSize(width: width, height: wanted.height)
+            window.center()
+        } else {
+            refresh()
+        }
         // Activation is only a request for a background app; float the window above others until the
         // user focuses it, so a welcome shown at launch isn't buried under the frontmost app.
         window.level = .floating
@@ -573,5 +406,52 @@ final class AppWindow<Content: View>: NSObject, NSWindowDelegate {
         timer?.invalidate()
         timer = nil
         onClose?()
+    }
+}
+
+/// Only preferences participate in undo. Hook installation, system permission grants and deleting
+/// statistics are separate actions and deliberately have no automatic inverse.
+private struct SettingChange {
+    let changed: @MainActor (SettingsModel) -> Bool
+    let restore: @MainActor (SettingsModel) -> Void
+}
+
+extension SettingsModel {
+    /// Capture once per window opening. Permission dialogs and switching apps can both trigger refresh().
+    func beginEditing() {
+        func remember<T: Equatable>(_ key: ReferenceWritableKeyPath<SettingsModel, T>) -> SettingChange {
+            let value = self[keyPath: key]
+            return SettingChange(changed: { $0[keyPath: key] != value }, restore: { $0[keyPath: key] = value })
+        }
+        original = [
+            .appearance: [remember(\.figure), remember(\.skin), remember(\.clipSkin), remember(\.accessory), remember(\.scale)],
+            .behavior: [remember(\.animationPace), remember(\.simplifySmall), remember(\.sleepAfterMinutes),
+                        remember(\.desktopReactions), remember(\.macReactions), remember(\.activityReactions), remember(\.hookah)],
+            .agents: [remember(\.automaticClaudeChecks), remember(\.sessionPaths), remember(\.meterSource),
+                      remember(\.watchCodex), remember(\.approveFromPet)],
+            .notifications: [remember(\.doNotDisturb), remember(\.notifications), remember(\.meetingAlerts),
+                             remember(\.touchHint), remember(\.touchNotification), remember(\.breakMinutes), remember(\.weeklyRecap)],
+            .tools: [remember(\.askModel), remember(\.nativeLanguage), remember(\.foreignLanguage),
+                     remember(\.listening), remember(\.speechLanguage)],
+            .general: [remember(\.uiLanguage), remember(\.loginEnabled), remember(\.logEvents),
+                       remember(\.checkUpdates), remember(\.installUpdates)],
+        ]
+        isOpen = true
+    }
+
+    var loginEnabled: Bool {
+        get { launchAtLogin }
+        set { setLaunchAtLogin(newValue) }
+    }
+
+    var canRestore: Bool { original[page]?.contains { $0.changed(self) } == true }
+
+    func restorePage() {
+        for setting in original[page] ?? [] where setting.changed(self) { setting.restore(self) }
+    }
+
+    func endEditing() {
+        isOpen = false
+        original.removeAll()
     }
 }

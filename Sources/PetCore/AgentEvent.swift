@@ -84,7 +84,13 @@ public struct AgentEvent: Equatable, Sendable {
         let input = json["tool_input"] as? [String: Any] ?? [:]
         let pushed = name == "PostToolUse" && tool == "Bash" && isGitPush(input["command"] as? String)
         var step: AgentStep?
-        if case .toolStarted = kind { step = AgentStep.describe(tool: tool, input: input) }
+        switch kind {
+        case .toolStarted: step = AgentStep.describe(tool: tool, input: input)
+        case .permissionRequested where tool != "?":
+            let command = tool.hasPrefix("mcp__") && input["command"] is String
+            step = AgentStep.describe(tool: command ? "Bash" : tool, input: input)
+        default: break
+        }
         let host = AgentHost(bundleID: json["pixelpet_app"] as? String, term: json["pixelpet_term"] as? String)
         let transcript = (json["transcript_path"] as? String).flatMap { $0.hasPrefix("/") && $0.hasSuffix(".jsonl") ? $0 : nil }
         let agent = (json["agent_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }

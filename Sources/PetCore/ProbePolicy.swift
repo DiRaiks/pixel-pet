@@ -26,7 +26,8 @@ public struct ProbePolicy: Sendable {
 
     public init() {}
 
-    public func allows(_ reason: Reason, now: Date, limitsObservedAt: Date?) -> Bool {
+    public func allows(_ reason: Reason, now: Date, limitsObservedAt: Date?, automatic: Bool = true) -> Bool {
+        guard automatic || reason == .manual else { return false }
         guard !inFlight else { return false }
         if let nextAllowed, now < nextAllowed { return false }
         let age = limitsObservedAt.map { now.timeIntervalSince($0) } ?? .infinity

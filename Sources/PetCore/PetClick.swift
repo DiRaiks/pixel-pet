@@ -1,0 +1,15 @@
+/// The visible cue owns the click. An update waiting off screen stays available from the menu.
+public enum PetClick: Sendable {
+    case waiting, dismissMeeting, snoozeBreak, update, news, standard
+
+    public init(visible: PetState, hasParcel: Bool) {
+        switch visible {
+        case .alert, .question: self = .waiting
+        case .meetingSoon, .meetingNow: self = .dismissMeeting
+        case .breakHint: self = .snoozeBreak
+        case .updateArrive, .updateWait, .updateUnpack: self = hasParcel ? .update : .standard
+        case .newspaperOpen, .newspaper: self = .news
+        default: self = .standard
+        }
+    }
+}

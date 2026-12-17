@@ -1,5 +1,35 @@
 import Foundation
 
+public enum SessionPaths: String, Codable, Sendable {
+    case duplicates, always, onDemand
+}
+
+public enum MeterSource: String, Codable, Sendable {
+    case claude, codex, off
+
+    public func limits(claude: UsageLimits?, codex: UsageLimits?) -> UsageLimits? {
+        switch self {
+        case .claude: claude
+        case .codex: codex
+        case .off: nil
+        }
+    }
+}
+
+public enum AnimationPace: String, Codable, Sendable {
+    case calm, normal, lively
+
+    /// Keep landings, one-shot cues and system accessibility timing in sync with the desktop.
+    public func rate(for state: PetState, reduceMotion: Bool) -> Double {
+        guard state.loops, !reduceMotion else { return 1 }
+        switch self {
+        case .calm: return 0.75
+        case .normal: return 1
+        case .lively: return 1.25
+        }
+    }
+}
+
 public struct PetConfig: Codable, Equatable, Sendable {
     public static let scaleRange = 2...6
 
@@ -40,6 +70,15 @@ public struct PetConfig: Codable, Equatable, Sendable {
     /// The character: "cube", "lidman" (LM, which keeps its own colors and wears no accessory) or "clip" (the
     /// paperclip, in the chosen color, with no accessory).
     public var figure = "cube"
+    /// Older versions shared a color. Until the first paperclip color choice, keep using that color.
+    public var clipSkin: String?
+    public var activeSkin: String { figure == "clip" ? clipSkin ?? skin : skin }
+    public var animationPace = AnimationPace.normal
+    public var simplifySmall = false
+    public var sessionPaths = SessionPaths.duplicates
+    public var meterSource = MeterSource.claude
+    /// Probing runs a real Haiku request. Never opt someone in when reading an older config.
+    public var automaticClaudeChecks = false
     /// Follow Codex sessions (~/.codex/sessions) next to Claude Code's.
     public var watchCodex = true
     /// Answer Claude Code's permission requests from a card by the pet (the hook waits for it).
@@ -99,6 +138,12 @@ public struct PetConfig: Codable, Equatable, Sendable {
         skin = try c.decodeIfPresent(String.self, forKey: .skin) ?? "lavender"
         accessory = try c.decodeIfPresent(String.self, forKey: .accessory) ?? "none"
         figure = try c.decodeIfPresent(String.self, forKey: .figure) ?? "cube"
+        clipSkin = try? c.decode(String.self, forKey: .clipSkin)
+        animationPace = (try? c.decode(AnimationPace.self, forKey: .animationPace)) ?? .normal
+        simplifySmall = (try? c.decode(Bool.self, forKey: .simplifySmall)) ?? false
+        sessionPaths = (try? c.decode(SessionPaths.self, forKey: .sessionPaths)) ?? .duplicates
+        meterSource = (try? c.decode(MeterSource.self, forKey: .meterSource)) ?? .claude
+        automaticClaudeChecks = (try? c.decode(Bool.self, forKey: .automaticClaudeChecks)) ?? false
         watchCodex = try c.decodeIfPresent(Bool.self, forKey: .watchCodex) ?? true
         approveFromPet = try c.decodeIfPresent(Bool.self, forKey: .approveFromPet) ?? true
         touchHint = try c.decodeIfPresent(Bool.self, forKey: .touchHint) ?? true

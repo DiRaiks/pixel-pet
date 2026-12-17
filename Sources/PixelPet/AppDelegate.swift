@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pet = PetController(store: store, sprites: SpriteLibrary(look: PetController.look(from: store.load())))
         let agents = AgentMonitor(pet: pet, hooks: hooks)
         // Permission requests answered from a card by the pet.
-        let permissions = PermissionDesk(pet: pet)
+        let permissions = PermissionDesk(pet: pet, status: agents.status)
         agents.onPermission = { data, reply in permissions.receive(data, reply: reply) }
         agents.onSessionEnd = { permissions.sessionEnded($0) }
         permissions.onSettledElsewhere = { agents.permissionSettled($0) }
@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if notice == .permission, !codex, permissions.isAsking(session.id) { return notifier.clear(key) }
                 let project = session.project ?? String(session.id.prefix(8))
                 notifier.post(key, title: NoticeText.title(notice, project: project),
-                              body: NoticeText.body(notice, session: session, codex: codex), host: codex ? nil : session.host?.bundleID)
+                              body: NoticeText.body(notice, session: session, codex: codex))
             }
         }
         // The key waits on the user right now: its notification goes out whether or not the pet can be seen
@@ -123,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pet.onTouching = { [weak pet] waiting in
             guard let pet else { return }
             if waiting, pet.config.touchNotification {
-                notifier.post("key-touch", title: NoticeText.touchTitle(), body: NoticeText.touchBody(), host: nil)
+                notifier.post("key-touch", title: NoticeText.touchTitle(), body: NoticeText.touchBody())
             } else {
                 notifier.clear("key-touch")
             }
@@ -141,8 +141,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !panel.isShown { agents.panelWillShow() }
             panel.toggle(from: pet.anchorView)
         }
-        pet.onTap = showPanel
+        pet.onTap = { [weak permissions, weak pet] waiting in
+            if let permissions, permissions.isShown { return permissions.bringForward() }
+            guard waiting, panel.isShown, let pet else { return showPanel() }
+            panel.show(from: pet.anchorView, animated: false)
+        }
 
+        notifier.onSession = { [weak agents, weak pet, weak permissions] key in
+            guard let agents, let pet, let row = agents.status.sessions.row(id: key) else { return }
+            if SessionNavigation.activate(row.target) { return }
+            if let permissions, permissions.isShown { return permissions.bringForward() }
+            // Even while hidden, the pet's window remains an anchor for an explicitly requested card.
+            agents.panelWillShow()
+            agents.status.revealOnOpen = key
+            panel.show(from: pet.anchorView, animated: !panel.isShown)
+        }
         menu.onShowPanel = showPanel
         self.panel = panel
         let translator = Translator(pet: pet)
@@ -306,8 +319,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settingsModel = SettingsModel(pet: pet, hooks: hooks)
         self.settingsModel = settingsModel
         settingsModel.onWatchCodex = { [weak agents] on in agents?.setWatchingCodex(on) }
+        settingsModel.onAgentDisplay = { [weak agents] in agents?.preferencesChanged() }
         settingsModel.onApproveFromPet = { [weak self] in self?.permissions?.settingsChanged() }
-        let settings = AppWindow(title: L("Pixel Pet Settings", "Pixel Pet — настройки"), content: SettingsView(model: settingsModel))
+        let settings = AppWindow(title: L("Pixel Pet Settings", "Pixel Pet — настройки"),
+                                 content: SettingsView(model: settingsModel),
+                                 preferredSize: NSSize(width: 760, height: 600))
+        settings.onOpen = { settingsModel.beginEditing() }
+        settings.onClose = { settingsModel.endEditing() }
         settings.onKey = { settingsModel.refresh() }
         settings.onPoll = { settingsModel.refreshAccessibility() }
         var openSettings: () -> Void = {}
@@ -397,7 +415,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RunLoop.main.add(recapClock, forMode: .common)
         self.recapClock = recapClock
         let desktop = DesktopSensor(pet: pet)
-        pet.onPlacementChange = { [weak desktop] in desktop?.reconfigure() }
+        pet.onPlacementChange = { [weak desktop, weak self] in
+            desktop?.reconfigure()
+            self?.permissions?.settingsChanged()
+        }
         desktop.start()
         self.desktop = desktop
     }

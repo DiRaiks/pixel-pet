@@ -155,7 +155,7 @@ public struct SessionRegistry: Sendable {
                 s.steps += 1
             }
         case .toolFinished(let name, let useID):
-            if s.currentTool == name {
+            if s.currentTool == name || (s.currentTool == nil && s.waitingFor == .permission) {
                 s.currentTool = nil
                 s.step = nil
                 s.stepSince = now
@@ -171,12 +171,16 @@ public struct SessionRegistry: Sendable {
         case .questionAsked:
             s.askedUser = true
         case .permissionRequested:
+            // A request can be the first event we see. Refresh the preview without counting another call.
+            if let step = event.step { s.step = step }
             enterWaiting(&s, now, for: .permission)
         case .permissionSettled:
             // Allowed (the tool runs and reports back) or denied (maybe with the turn stopped, which reports
             // nothing): back to working, and with no tool on record a stopped turn settles after the quiet timeout.
             if s.waitingFor == .permission {
                 s.currentTool = nil
+                s.step = nil
+                s.stepSince = now
                 startWorking(&s, now)
             }
         case .notification(let type):

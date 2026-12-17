@@ -6,11 +6,18 @@ import PetCore
 @MainActor
 @Observable
 final class StatusModel {
-    var sessions: [AgentSession] = []
+    var sessions = SessionList(claude: [], codex: [], now: Date())
+    var showFinished = false
+    var expandedID: String?
+    @ObservationIgnored var revealOnOpen: String?
+    @ObservationIgnored var onActivated: (() -> Void)?
+    var maxHeight: CGFloat = 640
+    /// Opening the card returns the scroll position to the first waiting session.
+    var opening = 0
+    @ObservationIgnored var onResize: (() -> Void)?
     var limits: UsageLimits?
-    var codexSessions: [AgentSession] = []
     var codexLimits: UsageLimits?
-    /// Codex is followed (setting on): its limits and sessions get their own groups.
+    /// Codex is followed (setting on): show its limits alongside Claude’s.
     var codexEnabled = false
     /// The next call within the hour, when calendar reminders are on.
     var nextMeeting: Meeting?

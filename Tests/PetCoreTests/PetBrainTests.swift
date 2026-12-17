@@ -42,6 +42,39 @@ import Testing
                           AgentCube(status: .idle, subagents: 0), AgentCube(status: .failed, subagents: 0)])
     }
 
+    @Test(arguments: [1, 5]) func smallStacksKeepTheirSlots(count: Int) {
+        var sessions = (0..<count).map { session(String($0), .idle) }
+        sessions[count - 1].status = .waiting
+        #expect(PetBrain.stackOrder(sessions) == sessions)
+    }
+
+    @Test func overflowReplacesIdleThenWorkingWithoutMovingOtherBlocks() {
+        let sessions = [session("a", .working), session("b", .idle), session("c", .failed, failedAgo: 1),
+                        session("d", .working), session("e", .waiting), session("f", .waiting)]
+        let one = Array(sessions.prefix(5)) + [session("g", .idle)]
+        #expect(PetBrain.stackOrder(one).prefix(4).map(\.id) == ["a", "e", "c", "d"])
+        #expect(PetBrain.stackOrder(sessions).prefix(4).map(\.id) == ["a", "e", "c", "f"])
+        #expect(PetBrain.baseState(for: sessions, now: now) == .error)
+        #expect(PetBrain.activeCount(sessions) == 4)
+    }
+
+    @Test func twelveSessionsKeepAllWorkAndTheFirstFourWaits() {
+        let sessions = (0..<12).map { session(String($0), $0 < 6 ? .working : .waiting) }
+        let order = PetBrain.stackOrder(sessions)
+        #expect(order.prefix(4).map(\.id) == ["6", "7", "8", "9"])
+        #expect(order.map(\.id).sorted() == sessions.map(\.id).sorted())
+        let cubes = PetBrain.cubes(for: sessions, now: now)
+        #expect(cubes.count == 12)
+        #expect(PetBrain.strain(cubes) == 3)
+        #expect(PetBrain.activeCount(sessions) == 12)
+    }
+
+    @Test func aWaitCanStillSurfaceAmongErrors() {
+        let errors = (0..<5).map { session(String($0), .failed, failedAgo: 1) }
+        let sessions = errors + [session("w", .waiting)]
+        #expect(PetBrain.stackOrder(sessions).prefix(4).map(\.id) == ["0", "1", "2", "w"])
+    }
+
     @Test func nextChangeIsEarliestExpiry() {
         let s = [session("f", .failed, failedAgo: 1), session("d", .idle, finishedAgo: 0.5)]
         #expect(PetBrain.nextChange(for: s, now: now) == now.addingTimeInterval(PetBrain.doneFlash - 0.5))

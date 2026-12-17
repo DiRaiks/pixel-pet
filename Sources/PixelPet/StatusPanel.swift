@@ -190,12 +190,15 @@ struct StatusPanelView: View {
                 }
                 Divider()
             }
-            LimitsSection(model: model)
-            Divider()
             SessionsSection(model: model)
+            Divider()
+            LimitsSection(model: model)
         }
         .padding(16)
-        .frame(width: 340)
+        .frame(width: 384)
+        .environment(\.controlActiveState, .key)
+        .frame(maxHeight: model.maxHeight)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
     }
@@ -220,7 +223,7 @@ private struct LimitsSection: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(model.isProbing)
-                .help(L("Refresh limits", "Обновить лимиты"))
+                .help(L("Refresh limits (uses a Haiku request)", "Обновить лимиты с помощью запроса к Haiku"))
             }
             if model.codexEnabled {
                 LimitGroup(title: "Claude", limits: model.limits, probing: model.isProbing, now: model.now)
@@ -293,15 +296,55 @@ private struct SessionsSection: View {
     let model: StatusModel
 
     var body: some View {
+        let list = model.sessions
         VStack(alignment: .leading, spacing: 8) {
-            Text(L("Sessions", "Сессии")).font(.headline)
-            if model.sessions.isEmpty && model.codexSessions.isEmpty {
+            HStack {
+                Text(L("Sessions", "Сессии")).font(.headline)
+                Spacer()
+                if list.waitingCount > 0 {
+                    let count = list.waitingCount
+                    Text(L("\(count) waiting", "\(count) \(Format.ru(count, "ждёт", "ждут", "ждут")) ответа"))
+                        .font(.callout.weight(.medium).monospacedDigit())
+                }
+            }
+            if list.rows.isEmpty && list.finished.isEmpty {
                 Text(emptyText).font(.callout).foregroundStyle(.secondary)
             } else {
-                ForEach(model.sessions, id: \.id) { SessionRow(session: $0, source: nil, now: model.now) }
-                ForEach(model.codexSessions, id: \.id) { SessionRow(session: $0, source: "Codex", now: model.now) }
+                ScrollViewReader { reader in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(list.rows) { row($0) }
+                            if !list.finished.isEmpty {
+                                Button {
+                                    model.showFinished.toggle()
+                                    model.onResize?()
+                                } label: {
+                                    Label(L("Finished · \(list.finished.count)", "Завершённые · \(list.finished.count)"),
+                                          systemImage: model.showFinished ? "chevron.down" : "chevron.right")
+                                }
+                                .buttonStyle(.plain)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                if model.showFinished {
+                                    ForEach(list.finished) { row($0) }
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .onAppear {
+                        if let id = model.expandedID { reader.scrollTo(id, anchor: .top) }
+                    }
+                }
+                .id(model.opening)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 320)
             }
         }
+    }
+
+    private func row(_ entry: SessionList.Row) -> some View {
+        SessionRow(entry: entry, model: model).id(entry.id)
     }
 }
 
@@ -322,35 +365,87 @@ private extension SessionsSection {
 }
 
 private struct SessionRow: View {
-    let session: AgentSession
-    /// Shown before the status for agents other than Claude Code.
-    let source: String?
-    let now: Date
+    let entry: SessionList.Row
+    let model: StatusModel
+    private var session: AgentSession { entry.session }
+    private var now: Date { model.now }
+    private var codex: Bool { entry.source == .codex }
+    private var expanded: Bool { model.expandedID == entry.id }
+    private var waiting: Bool { session.status == .waiting }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(session.project ?? String(session.id.prefix(8))).font(.callout).lineLimit(1)
-                    Spacer(minLength: 8)
-                    if let meta { Text(meta).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1) }
-                }
-                HStack(alignment: .firstTextBaseline) {
-                    activity.font(.caption).lineLimit(1).truncationMode(.tail)
-                        .foregroundStyle(active ? .primary : .secondary)
-                    Spacer(minLength: 8)
-                    if let since = timerStart {
-                        Text(Format.clock(now.timeIntervalSince(since)))
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                model.expandedID = expanded ? nil : entry.id
+                model.onResize?()
+            } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(color).frame(width: 8, height: 8)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Text(verbatim: PermissionPrompt.visible(session.project ?? entry.shortID ?? session.id))
+                                .font(.callout.weight(.semibold)).truncationMode(.middle)
+                            Text(status).font(.callout).foregroundStyle(waiting ? .primary : .secondary)
+                                .layoutPriority(1)
+                            Spacer(minLength: 0)
+                            if let since = timerStart {
+                                Text(Format.clock(now.timeIntervalSince(since)))
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                            }
+                        }
+                        HStack(spacing: 5) {
+                            Text(verbatim: context).truncationMode(.middle)
+                            if let id = entry.shortID, session.project != nil {
+                                Text(verbatim: "· " + id).monospaced().layoutPriority(1)
+                            }
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
                     }
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(width: 10)
                 }
-                if let turn { Text(turn).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1) }
+                .lineLimit(1)
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(expanded ? L("Collapse details", "Свернуть подробности") : L("Show session details", "Показать подробности сессии"))
+
+            if let activity {
+                activity.font(.caption).lineLimit(expanded ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: true).padding(.leading, 16)
+            }
+            if waiting || expanded {
+                SessionActions(target: entry.target, showCopy: expanded) { model.onActivated?() }
+                    .padding(.leading, 16)
+            }
+            if expanded {
+                VStack(alignment: .leading, spacing: 3) {
+                    if let meta { Text(meta) }
+                    if let turn { Text(turn) }
+                    if let path = entry.target.path {
+                        Text(verbatim: PermissionPrompt.visible(path)).textSelection(.enabled).fontDesign(.monospaced)
+                    }
+                    Text(verbatim: "ID · " + PermissionPrompt.visible(session.id)).textSelection(.enabled).fontDesign(.monospaced)
+                }
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true).padding(.leading, 16)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, waiting || expanded ? 9 : 3)
+        .background {
+            if waiting || expanded {
+                RoundedRectangle(cornerRadius: 8).fill(waiting ? color.opacity(0.10) : Color.primary.opacity(0.04))
             }
         }
     }
 
-    private var active: Bool { session.status == .working || session.status == .waiting }
+    private var context: String {
+        let host = SessionNavigation.name(entry.target.host)
+        let agent = codex ? "Codex" : "Claude Code"
+        return [agent, host, entry.shortPath.map(PermissionPrompt.visible)].compactMap { $0 }.joined(separator: " · ")
+    }
 
     private var color: Color {
         switch session.status {
@@ -361,32 +456,35 @@ private struct SessionRow: View {
         }
     }
 
-    /// What it's doing now: the step, or what it waits for.
-    private var activity: Text {
-        let prefix = source.map { Text("\($0) · ") } ?? Text("")
+    private var status: String {
         switch session.status {
-        case .working:
-            guard source == nil else { return prefix + Text(L("working", "работает")) }
+        case .working: return L("Working", "Работает")
+        case .waiting where session.waitingFor == .permission: return L("Needs permission", "Ждёт разрешения")
+        case .waiting: return L("Needs an answer", "Ждёт ответа")
+        case .failed: return L("Error", "Ошибка")
+        case .idle:
+            guard let finished = session.finishedAt else { return L("Idle", "Простаивает") }
+            let ago = Format.ago(finished, now: now)
+            return L("Done \(ago)", "Готово \(ago)")
+        }
+    }
+
+    private var activity: Text? {
+        switch session.status {
+        case .working where !codex:
             return session.step.map(Format.step) ?? Text(L("Thinking", "Думает"))
         case .waiting where session.waitingFor == .permission:
-            let what = session.step.flatMap(\.object) ?? session.currentTool.map(PermissionView.toolName)
-            let waiting = Text(L("Waiting for permission", "Ждёт разрешения"))
-            return prefix + (what.map { waiting + Text(": ") + Format.code($0) } ?? waiting)
-        case .waiting: return prefix + Text(L("Waiting for an answer", "Ждёт ответа"))
-        case .failed: return prefix + Text(L("Error", "Ошибка"))
-        case .idle:
-            guard let finished = session.finishedAt else { return prefix + Text(L("Idle", "Простаивает")) }
-            let ago = Format.ago(finished, now: now)
-            let done = L("Done \(ago)", "Закончил \(ago)")
-            guard let took = session.lastTurn, took >= 60 else { return prefix + Text(done) }
-            return prefix + Text(done + L(", took \(Format.duration(took))", ", работал \(Format.duration(took))"))
+            if let object = session.step?.object { return Format.code(object) }
+            if let step = session.step { return Format.step(step) }
+            return session.currentTool.map { Text(verbatim: PermissionView.toolName($0)) }
+        default: return nil
         }
     }
 
     /// The step's (or the wait's) own clock.
     private var timerStart: Date? {
         switch session.status {
-        case .working: source == nil ? session.stepSince : session.workingSince
+        case .working: codex ? session.workingSince : session.stepSince
         case .waiting: session.waitingSince
         default: nil
         }
@@ -394,7 +492,10 @@ private struct SessionRow: View {
 
     /// The whole turn: how long and how many steps.
     private var turn: String? {
-        guard active, source == nil, let start = session.turnStartedAt else { return nil }
+        if session.status == .idle, let took = session.lastTurn {
+            return L("Took \(Format.duration(took))", "Работал \(Format.duration(took))")
+        }
+        guard !codex, waiting || session.status == .working, let start = session.turnStartedAt else { return nil }
         let long = Format.duration(now.timeIntervalSince(start))
         let time = session.status == .working ? L("working \(long)", "работает \(long)") : L("worked \(long)", "работал \(long)")
         return session.steps > 0 ? time + " · " + Format.steps(session.steps) : time
@@ -463,7 +564,8 @@ enum Format {
         case .tool(let name): PermissionView.toolName(name)
         }
         guard let object = step.object else { return Text(verb) }
-        return Text(verb + (step.action == .subagent ? ": " : " ")) + code(object)
+        let separator = step.action == .subagent ? ": " : " "
+        return Text("\(verb)\(separator)\(code(object))")
     }
 }
 
@@ -486,7 +588,20 @@ typealias StatusPanel = CardPanel<StatusPanelView>
 extension CardPanel where Content == StatusPanelView {
     convenience init(model: StatusModel) {
         self.init(content: StatusPanelView(model: model))
-        onShow = { model.now = Date() }
+        onShow = { [weak self] in
+            model.now = Date()
+            model.expandedID = model.revealOnOpen
+            model.showFinished = model.sessions.finished.contains { $0.id == model.revealOnOpen }
+            model.revealOnOpen = nil
+            model.opening += 1
+            if let screen = self?.anchor?.window?.screen ?? NSScreen.main {
+                model.maxHeight = screen.visibleFrame.height - 16
+            }
+        }
+        model.onActivated = { [weak self] in self?.close() }
+        model.onResize = { [weak self] in
+            DispatchQueue.main.async { self?.refit() }
+        }
         onTick = { model.now = Date() }
         // The step timers count seconds.
         tickInterval = 1

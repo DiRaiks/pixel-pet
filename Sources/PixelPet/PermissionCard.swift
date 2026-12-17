@@ -23,6 +23,7 @@ typealias PermissionPanel = CardPanel<PermissionView>
 
 struct PermissionView: View {
     let model: PermissionModel
+    let status: StatusModel
     var onAnswer: (UUID, PermissionAnswer) -> Void = { _, _ in }
 
     var body: some View {
@@ -38,7 +39,7 @@ struct PermissionView: View {
                         }
                         // The rest of an unusual tool's input, small: nothing it asks for stays hidden.
                         ForEach(prompt.fields, id: \.key) { field in
-                            (Text("\(field.key): ").foregroundStyle(.secondary) + Text(field.value))
+                            Text("\(Text(field.key).foregroundStyle(.secondary))  \(field.value)")
                                 .font(.system(.caption, design: .monospaced))
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -47,6 +48,7 @@ struct PermissionView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10).padding(.vertical, 8)
                 }
+                .id(prompt.id)
                 // About eight lines; longer commands scroll.
                 .scrollIndicators(.visible)
                 .frame(maxHeight: 132)
@@ -56,17 +58,32 @@ struct PermissionView: View {
                     Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if SessionNavigation.runningApp(for: prompt.target) == nil {
+                    SessionActions(target: prompt.target)
+                }
                 if prompt.suggestions != nil {
-                    Toggle(isOn: Binding(get: { model.always }, set: { model.always = $0 })) {
+                    Toggle(isOn: Binding(get: { model.always }, set: {
+                        model.always = $0
+                        model.onChange?()
+                    })) {
                         Text(prompt.ruleSummary.map {
                             L("Don't ask again for \($0)", "Больше не спрашивать для \($0)")
                         } ?? L("Don't ask again (Claude Code's suggested rules)", "Больше не спрашивать (правила от Claude Code)"))
                             .font(.callout).lineLimit(1).truncationMode(.middle)
                     }
                     .toggleStyle(.checkbox)
+                    if model.always, let details = prompt.ruleDetails {
+                        ScrollView {
+                            Text(verbatim: details).font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                        }
+                        .frame(maxHeight: 96).fixedSize(horizontal: false, vertical: true)
+                        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    }
                 }
                 HStack(spacing: 8) {
-                    Button(Self.handBack(prompt.host)) { onAnswer(prompt.id, .passToHost) }
+                    Button(Self.handBack(prompt.target)) { onAnswer(prompt.id, .passToHost) }
                         .buttonStyle(.link).font(.callout).lineLimit(1).fixedSize()
                     Spacer(minLength: 8)
                     Button(L("Deny", "Запретить"), role: .destructive) { onAnswer(prompt.id, .deny) }
@@ -89,16 +106,22 @@ struct PermissionView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.title(prompt.kind, agent: prompt.agentName)).font(.headline)
                 Text(subtitle(prompt)).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(.middle)
+                    .help(prompt.target.path ?? prompt.sessionID)
             }
             Spacer()
             Button { onAnswer(prompt.id, .passToHost) } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless).help(Self.handBack(prompt.host))
-                .accessibilityLabel(Self.handBack(prompt.host))
+                .buttonStyle(.borderless).help(Self.handBack(prompt.target))
+                .accessibilityLabel(Self.handBack(prompt.target))
         }
     }
 
     private func subtitle(_ prompt: PermissionPrompt) -> String {
-        var parts = [prompt.project, Self.toolName(prompt.tool)].compactMap { $0 }
+        let row = status.sessions.row(id: "claude-" + prompt.sessionID)
+        let folder = row?.shortPath ?? prompt.target.path.map { $0.split(separator: "/").suffix(2).joined(separator: "/") }
+        let shortID = row?.shortID ?? (model.count > 1 ? String(prompt.sessionID.suffix(6)) : nil)
+        var parts = [folder ?? prompt.project, shortID, SessionNavigation.name(prompt.host), Self.toolName(prompt.tool)]
+            .compactMap { $0 }.map(PermissionPrompt.visible)
         if model.count > 1 { parts.append(L("\(model.index + 1) of \(model.count)", "\(model.index + 1) из \(model.count)")) }
         return parts.joined(separator: " · ")
     }
@@ -119,8 +142,9 @@ struct PermissionView: View {
         return parts.count >= 2 ? "\(parts[0]): \(parts.dropFirst().joined(separator: "__"))" : tool
     }
 
-    static func handBack(_ host: AgentHost?) -> String {
-        guard let names = host?.names else { return L("Answer there", "Ответить там") }
+    static func handBack(_ target: SessionTarget) -> String {
+        guard SessionNavigation.runningApp(for: target) != nil, let names = target.host?.names
+        else { return L("In Claude Code", "В Claude Code") }
         return L("Answer in \(names.en)", "Ответить в \(names.ru)")
     }
 }
@@ -132,8 +156,6 @@ struct PermissionView: View {
 final class PermissionDesk {
     /// More than this waiting at once (a burst of subagents, or a misbehaving client) are let go at once.
     static let maxWaiting = 16
-    /// How long a new request's buttons stay off.
-    static let armDelay: TimeInterval = 0.5
 
     private let pet: PetController
     private let model = PermissionModel()
@@ -154,17 +176,26 @@ final class PermissionDesk {
     var onAnswered: (() -> Void)?
     var isShown: Bool { panel.isShown }
 
+    /// Return to the current prompt without closing it (closing hands it back to the host).
+    func bringForward() {
+        guard panel.isShown else { return }
+        panel.show(from: pet.anchorView, animated: false)
+    }
+
     /// The card is up with a request from this session: a notification would only repeat it.
     func isAsking(_ sessionID: String) -> Bool {
         panel.isShown && queue.prompts.contains { $0.sessionID == sessionID }
     }
 
-    init(pet: PetController) {
+    init(pet: PetController, status: StatusModel) {
         self.pet = pet
         var answer: (UUID, PermissionAnswer) -> Void = { _, _ in }
-        panel = PermissionPanel(content: PermissionView(model: model, onAnswer: { answer($0, $1) }), staysOpen: true)
+        panel = PermissionPanel(content: PermissionView(model: model, status: status, onAnswer: { answer($0, $1) }), staysOpen: true)
         answer = { [weak self] in self?.answer($0, $1) }
         panel.onShow = { [weak self] in self?.onShow?() }
+        model.onChange = { [weak self] in
+            DispatchQueue.main.async { self?.panel.refit() }
+        }
         panel.onClose = { [weak self] in
             guard let self, answering else { return }
             answering = false
@@ -213,7 +244,8 @@ final class PermissionDesk {
     }
 
     private var canWait: Bool {
-        pet.config.approveFromPet && !pet.doNotDisturb && pet.isOnScreen
+        PermissionWait.canHold(approveFromPet: pet.config.approveFromPet, visible: pet.isOnScreen,
+                               doNotDisturb: pet.doNotDisturb)
     }
 
     /// Only the request on the card, and only once its buttons are live.
@@ -235,9 +267,7 @@ final class PermissionDesk {
         if let reply = replies.removeValue(forKey: id) {
             reply.send(prompt.flatMap { answer.hookOutput(for: $0) })
         }
-        if activate, let bundle = prompt?.host?.bundleID {
-            NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.activate()
-        }
+        if activate, let prompt { _ = SessionNavigation.activate(prompt.target) }
         if !releasing { show() }
     }
 
@@ -262,7 +292,7 @@ final class PermissionDesk {
             model.always = false
             model.armed = false
             let id = current.id
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.armDelay) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + PermissionWait.armDelay) { [weak self] in
                 guard let self, model.prompt?.id == id else { return }
                 model.armed = true
             }

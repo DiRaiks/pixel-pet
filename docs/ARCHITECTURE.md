@@ -81,7 +81,7 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
 - A payload with `hook_event_name` becomes an `AgentEvent`. The exception is `"Status"`: some CLI versions tag statusline payloads that way.
 - A payload with `session_id` plus `model` or `context_window` is a statusline snapshot (model, context %, `rate_limits`).
 
-`AgentEvent.parse` keeps only the session id, the cwd and a small `Kind` enum. It drops prompt text and tool input right there.
+`AgentEvent.parse` extracts session metadata and the event kind. A tool start or permission request may include a short `AgentStep` preview, kept in memory. A permission request refreshes this preview without counting another tool call. Neither commands nor full paths go into the event log.
 
 ### Session rules (`SessionRegistry`)
 
@@ -90,6 +90,7 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
   - *Hook side.* The hook script tags every payload with where the session runs (`__CFBundleIdentifier`, `TERM_PROGRAM`, only `[A-Za-z0-9._-]` kept). It keeps `nc` open until the pet closes the connection (at most 70 s). It prints the reply only for a `PermissionRequest`, so nothing else listening on the socket can feed a decision to other hooks.
   - *Server side.* The server decides whether to wait, from the parsed JSON. `EventServer` keeps a `PermissionRequest` connection open and gives the app a `HookReply`. The first `send` writes the hook's output (or nothing) and closes. If nothing is sent, the connection closes empty after 66 s.
   - *When the pet waits.* `PermissionDesk` waits only while the setting is on and the pet is on screen (not hidden, covered or in do-not-disturb). It holds at most 16 requests. It releases a request at once if the card cannot be shown.
+  - *Reply location.* The two choices in Settings use the existing `approveFromPet` flag. When it is off, the hook gets an empty reply immediately. The same event still updates the session list. Hiding the pet, enabling do-not-disturb or changing the reply location releases pending requests.
   - *Safe clicks.* Answers carry the request's id. The buttons become active 0.5 s after a request appears, so a click meant for the previous card cannot answer the next one.
   - *Hook gone.* `HookReply.onGone` checks twice a second whether the hook is still connected (kqueue write EOF). If not, the card is removed.
   - *What the card shows.* `PermissionPrompt` parses the main parameter, the rest of the input, the model's description, and Claude Code's `permission_suggestions` with what they cover.
@@ -128,7 +129,7 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
     - a session that ends, or that `prune` drops: clear.
   - `NoticePlan.posts` allows a post for `NotificationMode.always`, or for `whenHidden` while the pet is not on screen. It never posts in do-not-disturb. A permission that the card by the pet is showing is not posted.
   - `Notifier` (UserNotifications) posts banners with no sound. It uses one identifier per session (`claude-…`, `codex-…`, `key-touch`), so a new post replaces the last one. A generation counter stops a post that still waits for authorization from landing after a clear.
-  - It asks for `.alert` only, the first time it posts. It gives the session's host bundle (`AgentEvent.host`, from the hook's tags) to the click handler, which activates that app.
+  - It asks for `.alert` only, the first time it posts. A click resolves the notification identifier against the live session list. It activates the host or reveals the matching row, including completed turns. No command, working directory or routing payload is added to the notification.
   - `NoticeText` writes the project and what happened, never the step's object.
   - The key's notification follows `PetController.onTouching` and its own setting (`touchNotification`), not `NotificationMode`. The key waits on the user right now, so it posts even with the pet in sight and in do-not-disturb.
   - Codex lines read late (catch-up) clear notifications but do not post.
@@ -175,7 +176,11 @@ On top of that base state:
 - At home, `homeState` maps error, alert and question to `peekHold`, and everything else to `burrowed`. Under do-not-disturb, alert and question stay `burrowed` too.
 - At home, one-shots become a `peek`, or nothing under do-not-disturb.
 
-`PetBrain.cubes` maps sessions to agent blocks. A finished session flashes green for 1.5 s.
+`PetBrain.cubes` maps sessions to agent blocks. A finished session flashes green for 1.5 s. Each side keeps its first five slots until it overflows. Then `stackOrder` reserves the last slot for dots and swaps hidden waits into the other four slots, displacing idle, then working, then failed sessions. Four visible waits turn the dots amber. The full arrays still drive strain and glances.
+
+On refresh, `SessionList` combines both sources for the status card. Row identity includes the source. Waits sort by start time, followed by fresh failures, work, older failures, idle sessions and a collapsed group of completed turns. The one-second clock updates labels only. The session list scrolls within the space left by the fixed sections on the pet’s display.
+
+`SessionTarget` records the session ID, absolute working directory and host. Rows show the shortest distinguishing folder suffix, with short IDs for sessions sharing a folder. `SessionNavigation` rechecks the bundle identifier and activates only a single running app. The OS chooses its window. Explicit copy buttons use the working directory or the session ID. Banners and automatic hand-backs never write to the clipboard.
 
 `nextChange` tells `AgentMonitor` when the picture will change without a new event. So one timer is enough, and nothing polls fast.
 
@@ -187,12 +192,12 @@ There are three sources, merged window by window. Within one window, usage only 
 2. **Statusline snapshots** from terminal sessions.
 3. **The last known limits**, saved in the config, so the panel is not empty after a restart.
 
-When nothing else reports limits, `LimitsProbe` runs a one-word `claude -p` with haiku and no tools. `ProbePolicy` allows it at these points:
+`LimitsProbe` runs a one-word `claude -p` request with Haiku and no tools. By default only an explicit refresh can spend quota. `ProbePolicy` checks `automaticClaudeChecks` before the Claude executable is located. Incoming observations from the status line and other requests are merged in either mode.
 
 | Trigger | Condition |
 |---|---|
-| Launch, or opening the panel | Only if the known limits are older than 10 minutes |
-| Agents are active | Only if both the known limits and the last probe are older than 30 minutes |
+| Launch, or opening the panel | Automatic mode with readings older than 10 minutes |
+| Agents are active | Automatic mode when the readings and last probe are both older than 30 minutes |
 | Manual refresh | Any time the gates below allow |
 
 Gates for every trigger, manual refresh included:
@@ -296,7 +301,7 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
 
   Approval prompts are not written to the files, so Codex sessions never show as waiting.
 - **State.** `AgentMonitor` keeps Codex sessions in a second `SessionRegistry`, without the silent-work timeout. Codex writes `turn_aborted` when a turn is stopped, so a quiet turn (a long build) stays working.
-  - The pet's mood uses both registries (a failing or working Codex agent shows like a Claude one). The drained body and the low-limit look stay tied to Claude's limits.
+  - The pet's mood uses both registries (a failing or working Codex agent shows like a Claude one). The selected meter drives drain, low-limit and refill independently of the card and menu. A disabled Codex watcher supplies no meter reading.
   - Only events at most 10 s old trigger reactions, and catch-up batches never do. So turns found in a file read late are not celebrated.
   - Batches from a watcher that was switched off are dropped.
 - **Limits.** Besides the `token_count` lines, `CodexLimitsProbe` asks a short-lived `codex app-server` over JSON-RPC (`initialize`, `initialized`, `account/rateLimits/read`). It runs at launch and when the panel opens, under the same `ProbePolicy` rules as Claude's probe. It makes no model request. The server quits when its input closes, so `ClaudeProcess` keeps the input open (`until`) and stops the process once the answer arrives.
@@ -526,7 +531,7 @@ Only the downloaded app updates (`UpdateCenter`, Sparkle 2). `bundle.sh` writes 
 Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It turns each step into the update card (`UpdateModel.Phase`: checking, available, downloading, preparing, ready, up to date, failed, updated) and the box by the pet (`PetController.Parcel`).
 
 - **A scheduled check** that finds a version sets the parcel to `.waiting`. While the pet rests idle, the box floats down on a balloon (`updateArrive`) and waits (`updateWait`), like the Monday newspaper.
-  - A click on the box opens the card. The first click after it arrived also opens the card, even if the pet is busy (and no box is visible). After that, a busy pet's click does its usual action, and the menu's "Update to …" item at the top opens the card.
+  - `PetClick` opens the update card while the box is arriving, waiting or being unpacked. While it’s hidden, the menu’s “Update to …” item still opens the card. Clicking an alert brings the active permission card forward or opens the status card at the top of the list.
   - "Check for Updates…" opens the card at once, even with "Check for updates" off (the user asked, so it is not a background request). It shows nothing new while a background check is still running.
 - **Every way the card closes** (its buttons, a click elsewhere, Esc, another card opening) goes through `CardPanel.onClose` to `UpdateCenter.cardClosed()`:
   - a check in progress is cancelled;
@@ -548,7 +553,7 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
   - The quick-question card accepts typing without activating the app.
 - **Edit menu.** A minimal one is installed, so that ⌘C/⌘V/⌘A/⌘Z and ⌘W work in text fields of an accessory app.
 - **Hotkeys.** They are global and registered with Carbon `RegisterEventHotKey`, which needs no permissions.
-- **Settings and onboarding.** Both are SwiftUI views over an `@Observable` `SettingsModel`. Launch at login uses `SMAppService.mainApp`, including the "requires approval" case.
+- **Settings and onboarding.** Both use the same SwiftUI `@Observable` `SettingsModel`. The settings window records reversible preferences by section on opening. Refocusing only refreshes current values. Restoring a section runs the ordinary property setters and their callbacks. The three preview poses use a separate `PetPlayer` and `SpriteFactory` frames. Switching sections or closing the window stops playback. Reduce Motion freezes the preview. Launch at login uses `SMAppService.mainApp`, including the "requires approval" case.
 - **Single instance.** A second copy of the app quits at launch, so two pets never compete for the socket.
 
 ## Configuration
@@ -574,6 +579,12 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
 | `activityReactions` | true | Notice Spaces, typing, the app in front, apps opening and quitting, USB sticks, displays, the keyboard layout |
 | `skin` / `accessory` | `lavender` / `none` | Look |
 | `figure` | `cube` | `cube`, `lidman` (LM) or `clip` (the paperclip); LM ignores `skin` and `accessory`, the paperclip only `accessory` |
+| `clipSkin` | none | The paperclip uses `skin` until its first color choice |
+| `animationPace` | `normal` | Loop speed, `calm`, `normal` or `lively`. One-shots and Reduce Motion keep their original timing |
+| `simplifySmall` | false | Hide desk decorations at ×2, keeping tool and layout cues |
+| `sessionPaths` | `duplicates` | Short paths for matching names, `always` or `onDemand`. Expanded rows retain full paths |
+| `meterSource` | `claude` | The pet can show `claude`, `codex` or `off` |
+| `automaticClaudeChecks` | false | Allow background Haiku checks for stale readings |
 | `watchCodex` | true | Follow Codex sessions and limits |
 | `touchHint` | true | Show when a YubiKey waits for a touch |
 | `checkUpdates` | true | Look for a new version once a day (downloaded app only) |

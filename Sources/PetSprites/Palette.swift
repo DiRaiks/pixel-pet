@@ -291,6 +291,13 @@ public struct WorkProps: OptionSet, Hashable, Sendable {
     public static let pumpkin = WorkProps(rawValue: 256)
     public static let fir = WorkProps(rawValue: 512)
     public static let holiday: WorkProps = [.pumpkin, .fir]
+
+    /// Keep action cues legible when desk props and seasonal decorations would crowd the smallest sprite.
+    public func forDisplay(scale: Int, simplifySmall: Bool) -> WorkProps {
+        guard scale == 2, simplifySmall else { return self }
+        return intersection([.toolRun, .toolSearch, .toolRead, .toolEdit, .layoutBits])
+    }
+
     /// Now and then at night a candle instead of the lamp, burning down: `candle(melted:)` sets how far.
     public static let candle = WorkProps(rawValue: 1024)
     static let meltBits = WorkProps(rawValue: 2048 | 4096)

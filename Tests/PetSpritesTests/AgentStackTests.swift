@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import PetCore
 @testable import PetSprites
@@ -34,6 +35,38 @@ import PetCore
         let topY = AgentStack.bottomY - 4 * AgentStack.step + 1
         #expect(c.pixel(AgentStack.x, topY) == Palette.shade)
         #expect(c.pixel(AgentStack.x + 1, topY) == nil)
+    }
+
+    @Test func sixthSessionStaysAmberOnBothSidesUntilAnswered() {
+        let now = Date(timeIntervalSince1970: 100)
+        var registry = SessionRegistry()
+        for id in 1...5 {
+            registry.apply(AgentEvent(sessionID: String(id), cwd: nil, kind: .sessionStart(model: nil)), at: now)
+        }
+        registry.apply(AgentEvent(sessionID: "6", cwd: nil, kind: .permissionRequested), at: now)
+        let cubes = PetBrain.cubes(for: registry.ordered, now: now)
+        // Reduce Motion holds tick zero. Check the block itself, independently of the ellipsis.
+        for tick in 0..<12 {
+            let frame = AgentStack.canvas(for: cubes, left: cubes, tick: tick)
+            for x in [AgentStack.leftX, AgentStack.x] {
+                #expect((11...26).contains { frame.pixel(x, $0) == Palette.amber }, "tick \(tick), x \(x)")
+            }
+        }
+        registry.apply(AgentEvent(sessionID: "6", cwd: nil, kind: .permissionSettled), at: now)
+        let after = PetBrain.cubes(for: registry.ordered, now: now)
+        #expect(after.prefix(4).allSatisfy { $0.status == .idle })
+        #expect(!AgentStack.canvas(for: after, tick: 0).pixels.contains(Palette.amber))
+    }
+
+    @Test func saturatedColumnsHaveAmberEllipses() {
+        let waiting = AgentCube(status: .waiting, subagents: 0)
+        let cubes = Array(repeating: waiting, count: 4) + Array(repeating: AgentCube(status: .idle, subagents: 0), count: 2)
+        let frame = AgentStack.canvas(for: cubes, left: Array(repeating: waiting, count: 12), tick: 0)
+        let y = AgentStack.bottomY - 4 * AgentStack.step + 1
+        for dx in [0, 2, 4] {
+            #expect(frame.pixel(AgentStack.x + dx, y) == Palette.amber)
+            #expect(frame.pixel(AgentStack.leftX + 2 - dx, y) == Palette.amber)
+        }
     }
 
     @Test func subagentsShowAsDot() {

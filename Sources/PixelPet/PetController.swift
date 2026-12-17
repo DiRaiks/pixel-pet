@@ -67,9 +67,6 @@ final class PetController {
     /// A new version: the box waits by the pet while calm until clicked, and is unpacked while it downloads.
     enum Parcel { case waiting, unpacking }
     private(set) var parcel: Parcel?
-    /// The first click after a box arrives opens it even with the pet busy (then there's no box to see);
-    /// after that a busy pet's click is its own again, and the menu has the update.
-    private var parcelSeen = false
     /// A click on the box: open the update card.
     var onOpenUpdate: (() -> Void)?
     /// The weekly recap is in: reads the newspaper while calm, until clicked.
@@ -110,8 +107,8 @@ final class PetController {
     /// Codex agents, drawn in the left column.
     private var codexAgents: [AgentCube] = []
     private var drain = 0
-    /// Extra hooks for the app: a plain click (after the hop) and the start of a drag.
-    var onTap: (() -> Void)?
+    /// A tap on an alert should reveal the waiting session even when the status card is already open.
+    var onTap: ((_ waiting: Bool) -> Void)?
     /// A click while the pet gets ready for a call: dismiss that reminder (the card doesn't open).
     var onDismissMeeting: (() -> Void)?
     var onDragStart: (() -> Void)?
@@ -246,9 +243,13 @@ final class PetController {
 
     /// Settings changes: save, re-decide the resting state, let desktop reactions re-check.
     func updateConfig(_ change: (inout PetConfig) -> Void) {
+        let previousPace = config.animationPace
+        let previousDetails = config.simplifySmall
         change(&config)
         persist()
         applyRest()
+        if previousPace != config.animationPace { updateClock() }
+        if previousDetails != config.simplifySmall { render() }
         onPlacementChange?()
     }
 
@@ -264,9 +265,17 @@ final class PetController {
         let side = Self.spriteSize * Double(scale)
         view.scale = CGFloat(scale)
         panel.setFrame(NSRect(x: anchor.x - side / 2, y: anchor.y, width: side, height: side), display: true)
-        config.origin = PetPoint(panel.frame.origin)
-        placeOnScreen()
-        persistOrigin()
+        // The home position belongs to the menu bar, never overwrite the saved desktop position with it.
+        if config.isHome {
+            placeOnScreen()
+            persist()
+            onPlacementChange?()
+        } else {
+            config.origin = PetPoint(panel.frame.origin)
+            placeOnScreen()
+            persistOrigin()
+        }
+        render()
     }
 
     // MARK: Agents
@@ -527,7 +536,6 @@ final class PetController {
     func setParcel(_ next: Parcel?) {
         guard next != parcel else { return }
         let arriving = parcel == nil && next == .waiting
-        if arriving { parcelSeen = false }
         parcel = next
         applyRest()
         if arriving, restingState == .updateWait { react(.updateArrive) }
@@ -625,7 +633,7 @@ final class PetController {
         case .newYear: props.insert(.fir)
         case nil: break
         }
-        return props
+        return props.forDisplay(scale: config.scale, simplifySmall: config.simplifySmall)
     }
 
     /// The tool the latest working Claude session runs, shown in a bubble while typing. It lingers 2.5 s
@@ -869,8 +877,9 @@ final class PetController {
     }
 
     /// Character, skin or accessory changed in settings: redraw everything in the new look.
-    func setLook(skin: String, accessory: String, figure: String) {
+    func setLook(skin: String, clipSkin: String?, accessory: String, figure: String) {
         config.skin = skin
+        config.clipSkin = clipSkin
         config.accessory = accessory
         config.figure = figure
         persist()
@@ -881,7 +890,7 @@ final class PetController {
     /// The look for the settings and the day, plus what the Mac puts on the pet: headphones while they're
     /// connected, a party hat on Friday evening.
     static func look(from config: PetConfig, on date: Date = Date(), headphones: Bool = false) -> Look {
-        var look = Look.resolve(skin: config.skin, accessory: config.accessory, figure: config.figure, on: date)
+        var look = Look.resolve(skin: config.activeSkin, accessory: config.accessory, figure: config.figure, on: date)
         if headphones { look.extras.insert(.headphones) }
         if config.macReactions, PartyTime.isOn(at: date) { look.extras.insert(.partyHat) }
         return look
@@ -924,6 +933,7 @@ final class PetController {
             goHome(home, dive: true)
         } else {
             applyRest()
+            onPlacementChange?()
         }
     }
 
@@ -1082,32 +1092,32 @@ final class PetController {
         view.onMouseMove = { [weak self] x in self?.mouseMoved(x: x) }
         view.onClick = { [weak self] in
             guard let self else { return }
-            if restingState == .meetingSoon || restingState == .meetingNow, !config.isHome {
+            let visible = held?.state ?? player.state
+            let cue = visible == .peekHold ? mood : visible
+            switch PetClick(visible: cue, hasParcel: parcel != nil) {
+            case .waiting:
+                onTap?(true)
+                return
+            case .dismissMeeting:
                 // "Got it": the headset comes off, a little hop, and the card stays shut this time.
                 onDismissMeeting?()
                 react(.hop)
                 return
-            }
-            if restingState == .breakHint, !config.isHome {
+            case .snoozeBreak:
                 // "Later": the mug goes away for 15 minutes.
                 if breakClock.snooze(now: Date()) != nil { applyRest() }
                 react(.hop)
                 return
-            }
-            // A new version waiting: a click on the box opens it, and so does the first click after it came
-            // even with the pet busy and no box in sight.
-            if parcel != nil, !config.isHome,
-               restingState == .updateWait || restingState == .updateUnpack || !parcelSeen {
-                parcelSeen = true
+            case .update:
                 onOpenUpdate?()
                 return
-            }
-            if restingState == .newspaper, !config.isHome {
+            case .news:
                 hasNews = false
                 applyRest()
                 react(.hop)
                 onOpenNews?()
                 return
+            case .standard: break
             }
             if Self.macRests.contains(restingState), !config.isHome {
                 // "Got it": back to idling (or the next thing in line) until this one ends.
@@ -1131,7 +1141,7 @@ final class PetController {
             } else {
                 react(.hop)
             }
-            onTap?()
+            onTap?(false)
         }
         view.onDragBegan = { [weak self] in
             guard let self else { return }
@@ -1233,6 +1243,10 @@ final class PetController {
         !config.isHidden && panel.occlusionState.contains(.visible)
     }
 
+    private var animationRate: Double {
+        config.animationPace.rate(for: player.state, reduceMotion: reduceMotion)
+    }
+
     /// Runs the frame timer only while the pet is visible, at the current state's frame rate.
     /// One wake-up per frame, exactly when the current frame ends (every frame has its own duration).
     /// While agent cubes are on screen the clock also keeps their 10 Hz beat.
@@ -1247,7 +1261,7 @@ final class PetController {
         if !fromTick {
             if wasRunning {
                 // Account for time already spent in this frame, so outside calls never stretch it.
-                if player.advance(by: now - lastTick) { render() }
+                if player.advance(by: (now - lastTick) * animationRate) { render() }
             } else {
                 // Resuming after being hidden or occluded: no instant catch-up fidget either.
                 nextFidget = Date().addingTimeInterval(Self.fidgetDelay())
@@ -1256,7 +1270,8 @@ final class PetController {
             lastTick = now
         }
         let animatedCubes = !(agents.isEmpty && codexAgents.isEmpty) && !config.isHome && !reduceMotion
-        let delay = max(0.008, animatedCubes ? min(player.timeToNextFrame, 0.1) : player.timeToNextFrame)
+        let untilFrame = player.timeToNextFrame / animationRate
+        let delay = max(0.008, animatedCubes ? min(untilFrame, 0.1) : untilFrame)
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -1267,7 +1282,7 @@ final class PetController {
 
     private func tick() {
         let now = CACurrentMediaTime()
-        let changed = player.advance(by: now - lastTick)
+        let changed = player.advance(by: (now - lastTick) * animationRate)
         lastTick = now
         if changed { render() }
         if !(agents.isEmpty && codexAgents.isEmpty), !config.isHome, !reduceMotion { renderAgents() }

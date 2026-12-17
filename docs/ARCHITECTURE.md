@@ -81,7 +81,7 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
 - A payload with `hook_event_name` becomes an `AgentEvent`. The exception is `"Status"`: some CLI versions tag statusline payloads that way.
 - A payload with `session_id` plus `model` or `context_window` is a statusline snapshot (model, context %, `rate_limits`).
 
-`AgentEvent.parse` keeps only the session id, the cwd and a small `Kind` enum. It drops prompt text and tool input right there.
+`AgentEvent.parse` extracts session metadata and the event kind. A tool start or permission request may include a short `AgentStep` preview, kept in memory. A permission request refreshes this preview without counting another tool call. Neither commands nor full paths go into the event log.
 
 ### Session rules (`SessionRegistry`)
 
@@ -90,6 +90,7 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
   - *Hook side.* The hook script tags every payload with where the session runs (`__CFBundleIdentifier`, `TERM_PROGRAM`, only `[A-Za-z0-9._-]` kept). It keeps `nc` open until the pet closes the connection (at most 70 s). It prints the reply only for a `PermissionRequest`, so nothing else listening on the socket can feed a decision to other hooks.
   - *Server side.* The server decides whether to wait, from the parsed JSON. `EventServer` keeps a `PermissionRequest` connection open and gives the app a `HookReply`. The first `send` writes the hook's output (or nothing) and closes. If nothing is sent, the connection closes empty after 66 s.
   - *When the pet waits.* `PermissionDesk` waits only while the setting is on and the pet is on screen (not hidden, covered or in do-not-disturb). It holds at most 16 requests. It releases a request at once if the card cannot be shown.
+  - *Reply location.* The two choices in Settings use the existing `approveFromPet` flag. When it is off, the hook gets an empty reply immediately. The same event still updates the session list. Hiding the pet, enabling do-not-disturb or changing the reply location releases pending requests.
   - *Safe clicks.* Answers carry the request's id. The buttons become active 0.5 s after a request appears, so a click meant for the previous card cannot answer the next one.
   - *Hook gone.* `HookReply.onGone` checks twice a second whether the hook is still connected (kqueue write EOF). If not, the card is removed.
   - *What the card shows.* `PermissionPrompt` parses the main parameter, the rest of the input, the model's description, and Claude Code's `permission_suggestions` with what they cover.
@@ -128,7 +129,7 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
     - a session that ends, or that `prune` drops: clear.
   - `NoticePlan.posts` allows a post for `NotificationMode.always`, or for `whenHidden` while the pet is not on screen. It never posts in do-not-disturb. A permission that the card by the pet is showing is not posted.
   - `Notifier` (UserNotifications) posts banners with no sound. It uses one identifier per session (`claude-…`, `codex-…`, `key-touch`), so a new post replaces the last one. A generation counter stops a post that still waits for authorization from landing after a clear.
-  - It asks for `.alert` only, the first time it posts. It gives the session's host bundle (`AgentEvent.host`, from the hook's tags) to the click handler, which activates that app.
+  - It asks for `.alert` only, the first time it posts. A click resolves the notification identifier against the live session list. It activates the host or reveals the matching row, including completed turns. No command, working directory or routing payload is added to the notification.
   - `NoticeText` writes the project and what happened, never the step's object.
   - The key's notification follows `PetController.onTouching` and its own setting (`touchNotification`), not `NotificationMode`. The key waits on the user right now, so it posts even with the pet in sight and in do-not-disturb.
   - Codex lines read late (catch-up) clear notifications but do not post.
@@ -178,6 +179,8 @@ On top of that base state:
 `PetBrain.cubes` maps sessions to agent blocks. A finished session flashes green for 1.5 s. Each side keeps its first five slots until it overflows. Then `stackOrder` reserves the last slot for dots and swaps hidden waits into the other four slots, displacing idle, then working, then failed sessions. Four visible waits turn the dots amber. The full arrays still drive strain and glances.
 
 On refresh, `SessionList` combines both sources for the status card. Row identity includes the source. Waits sort by start time, followed by fresh failures, work, older failures, idle sessions and a collapsed group of completed turns. The one-second clock updates labels only. The session list scrolls within the space left by the fixed sections on the pet’s display.
+
+`SessionTarget` records the session ID, absolute working directory and host. Rows show the shortest distinguishing folder suffix, with short IDs for sessions sharing a folder. `SessionNavigation` rechecks the bundle identifier and activates only a single running app. The OS chooses its window. Explicit copy buttons use the working directory or the session ID. Banners and automatic hand-backs never write to the clipboard.
 
 `nextChange` tells `AgentMonitor` when the picture will change without a new event. So one timer is enough, and nothing polls fast.
 

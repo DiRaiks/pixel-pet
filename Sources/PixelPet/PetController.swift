@@ -920,6 +920,7 @@ final class PetController {
             goHome(home, dive: true)
         } else {
             applyRest()
+            onPlacementChange?()
         }
     }
 

@@ -109,11 +109,44 @@ import Testing
     @Test func persistentRuleDetailsShowEveryRuleAndDestination() throws {
         let rules: [[String: Any]] = [["toolName": "Bash", "ruleContent": "swift *"], ["toolName": "Edit"]]
         let payload: [String: Any] = ["session_id": "s", "hook_event_name": "PermissionRequest", "tool_name": "Bash",
-            "permission_suggestions": [["type": "addRules", "rules": rules, "destination": "localSettings"]]]
+            "permission_suggestions": [["type": "addRules", "rules": rules, "destination": "localSettings", "behavior": "allow"]]]
         let prompt = try #require(PermissionPrompt.parse(JSONSerialization.data(withJSONObject: payload)))
         let details = try #require(prompt.ruleDetails)
-        #expect(details.contains("swift *"))
-        #expect(details.contains("Edit"))
-        #expect(details.contains("localSettings"))
+        #expect(details == "allow · localSettings\nBash(swift *)\nEdit")
+        var mixed = payload
+        mixed["permission_suggestions"] = [["type": "addDirectories", "directories": ["/work/app"], "destination": "session"]]
+        let other = try #require(PermissionPrompt.parse(JSONSerialization.data(withJSONObject: mixed)))
+        #expect(other.ruleDetails?.contains("/work/app") == true)
+        #expect(other.ruleDetails?.contains("session") == true)
+        #expect(PermissionPrompt.parse(request)?.ruleDetails == nil)
+    }
+
+    @Test func aToolResultAlsoClearsAPermissionWithoutPreToolUse() throws {
+        var registry = SessionRegistry()
+        registry.apply(try #require(AgentEvent.parse(request)), at: now)
+        registry.apply(AgentEvent(sessionID: "req-1234", cwd: nil, kind: .toolFinished(name: "Bash", useID: nil)), at: now)
+        #expect(registry.ordered.first?.step == nil)
+        #expect(registry.ordered.first?.status == .working)
+    }
+
+    @Test func shellCommandFromAnMCPRequestUsesTheSameBoundedPreview() throws {
+        let data = Data(#"{"session_id":"req","hook_event_name":"PermissionRequest","tool_name":"mcp__terminal__run","tool_input":{"command":"swift test\nsecond line"}}"#.utf8)
+        let event = try #require(AgentEvent.parse(data))
+        #expect(event.step == AgentStep(action: .run, object: "swift test"))
+        #expect(!event.logLine.contains("swift test"))
+    }
+
+    @Test func distinctPathsAndMissingPathsNeverCollideInTheSameSource() {
+        let list = SessionList(claude: [session("s1", "/"), session("s2", nil), session("s3", nil)], codex: [], now: now)
+        #expect(list.row(id: "claude-s1")?.target.action(runningBundleID: nil) == .copyPath("/"))
+        #expect(list.row(id: "claude-s2")?.shortID == "s2")
+        #expect(list.row(id: "claude-s3")?.shortID == "s3")
+    }
+
+    @Test(arguments: [true, false]) func existingApprovalPreferenceSurvivesRoundTrip(approve: Bool) throws {
+        let old = try JSONSerialization.data(withJSONObject: ["approveFromPet": approve])
+        let config = try JSONDecoder().decode(PetConfig.self, from: old)
+        let saved = try JSONEncoder().encode(config)
+        #expect(try JSONDecoder().decode(PetConfig.self, from: saved).approveFromPet == approve)
     }
 }

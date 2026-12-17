@@ -20,9 +20,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         Task { await refreshAllowed() }
     }
 
-    nonisolated static let hostKey = "host"
+    /// Resolve the notification key against live sessions. No path, command or app target in the banner.
+    var onSession: ((String) -> Void)?
 
-    func post(_ key: String, title: String, body: String, host: String?) {
+    func post(_ key: String, title: String, body: String) {
         let token = bump(key)
         Task {
             guard await authorize(), generation[key] == token else { return }
@@ -31,7 +32,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             content.body = body
             content.sound = nil
             content.threadIdentifier = key
-            if let host { content.userInfo = [Self.hostKey: host] }
             try? await center?.add(UNNotificationRequest(identifier: key, content: content, trigger: nil))
         }
     }
@@ -89,12 +89,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         [.banner, .list]
     }
 
-    /// A click brings the app the session runs in to the front.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let bundle = response.notification.request.content.userInfo[Self.hostKey] as? String else { return }
-        await MainActor.run {
-            NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.activate()
-        }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let key = response.notification.request.identifier
+        await MainActor.run { onSession?(key) }
     }
 }
 
@@ -119,7 +117,7 @@ enum NoticeText {
              steps > 0 ? Format.steps(steps) : nil].compactMap { $0 }.joined(separator: " · ")
         case .failed: nil
         }
-        let place = codex ? "Codex" : session.host?.names?.en
+        let place = codex ? "Codex" : SessionNavigation.name(session.host)
         return [what.flatMap { $0.isEmpty ? nil : $0 }, place].compactMap { $0 }.joined(separator: " · ")
     }
 

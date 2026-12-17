@@ -157,22 +157,24 @@ Click the cube to open the status panel. It shows the 5-hour and weekly limits a
 
 Click **!** or **?** to bring the current permission request forward or see the waiting sessions. The panel counts every wait across both columns and lists the oldest wait first, then other waits, recent errors and running sessions. Expand **Finished** to see completed turns. Only the session list scrolls, so the limits stay in view.
 
-<p><img src="docs/images/status-card.png" width="380" alt="Status panel: limits, and a session running a command with a seconds clock, the turn's length and steps"></p>
+<p><img src="docs/images/status-card.png" width="384" alt="Status panel with two pixel-pet projects, a waiting command and an Open Zed button"></p>
 
-- The current step: "Runs `npm test`", "Edits `App.swift`", "Searches `onGone`", "Thinking" between tools, "Waiting for permission: `rm -rf build`", "Waiting for an answer".
-- Below it: how long the turn has run and how many steps it took. After the turn: "Done 5 min ago, took 12 min".
-- On the right: the model, how full the context is, and "+2 sub." while subagents run.
-- Codex reports no tools, so Codex rows show only the turn's timer.
+- Each row shows the project, status and timer, then the agent, host app when known, and a short folder path. Two sessions in the same folder get short IDs.
+- Click a row to see the full path, session ID, model, context usage, subagents and turn details when available. Codex reports the turn's timer, with no tool details.
+- **Open Zed**, **Open Terminal** and similar buttons bring the running app forward. Use the folder and session ID to pick the right window or tab. Pixel Pet never opens a new project.
+- If the host is unknown, closed or ambiguous, use **Copy path** or **Copy ID**. Only these buttons change the clipboard.
 
 ### Permission requests
 
-When Claude Code asks for permission (to run a command, change a file, open a web page or use an MCP tool), a card opens next to the cube. It shows what the agent wants to do and the model's one-line reason. The command, file or URL is in large text. Other tool parameters are in small `key: value` lines below it. You can scroll long commands inside the card.
+In Settings, choose **Where to answer permission requests**. **In the original app** lets Claude Code ask immediately. The status panel still shows the waiting session, a short preview and a way back.
 
-<p><img src="docs/images/permission-card.png" width="400" alt="Permission card: Claude Code wants to run a command, with Answer in Terminal, Deny and Allow"></p>
+With **In Pixel Pet** (the default), a card opens next to the cube when Claude Code asks for permission. It shows what the agent wants to do and the model's one-line reason. The command, file or URL is in large text. Other tool parameters are in small `key: value` lines below it. You can scroll long commands inside the card.
+
+<p><img src="docs/images/permission-card.png" width="400" alt="Permission card: Claude Code wants to run a command, with the proposed rule, Answer in Zed, Deny and Allow"></p>
 
 - **Allow** / **Deny** answer at once. The agent continues, or gets the refusal.
-- **Don't ask again** appears when Claude Code offers a rule for the request, like "Yes, don't ask again" in the terminal.
-- **Answer in Terminal / VS Code / Claude** (or ✕) gives the request back. Claude Code asks in the usual place, and that app comes to the front.
+- **Don't ask again** appears when Claude Code offers a rule for the request, like "Yes, don't ask again" in the terminal. Check the box to review the proposed rules and their destination before allowing.
+- **Answer in Terminal / Zed / Claude** (or ✕) gives the request back. Claude Code asks in the usual place, and Pixel Pet brings the host forward if it can identify a single running app.
 - Several requests show one at a time ("1 of 2").
 
 Details:
@@ -181,7 +183,7 @@ Details:
 - The Claude app shows its own dialog at the same time. You can answer in either place; the first answer counts and the other one closes.
 - The card waits only while the cube is on screen: not hidden, not covered, not in do-not-disturb.
 - The buttons start to work half a second after a request appears, so a click meant for something else can't answer it.
-- The command is shown only in the card. It is never stored or logged.
+- The full command appears in the permission card. The session row shows a short preview. Commands and full paths stay out of notifications and the event log.
 - Codex requests are not supported: Codex approvals don't reach the pet.
 
 ### Notifications
@@ -193,7 +195,7 @@ When you can't see the cube (it is hidden, covered or behind a fullscreen app), 
 - **Stopped with an error.**
 - **Touch your YubiKey**, when a GPG signature waits for the key and the YubiKey hint is on.
 
-Each session has at most one notification. A new one replaces the old one. It goes away when the session works again, gets its answer or ends (the YubiKey one: when you touch the key). Click a notification to bring up the app the session runs in.
+Each session has at most one notification. A new one replaces the old one. It goes away when the session works again, gets its answer or ends (the YubiKey one: when you touch the key). Click a session notification to bring its app forward. If the app is unavailable, the pet shows the session details while the session is still tracked.
 
 Notification Center keeps a history, so notifications show only the project and what happened, never the command, file or question. macOS asks for permission the first time. Focus and the cube's do-not-disturb keep them silent. Settings → Notifications: off, when the cube can't be seen (default), or always.
 
@@ -483,7 +485,7 @@ Open Settings from the menu ("Settings…", ⌘,). The table follows the section
 | **Claude Code** | |
 | Hooks and terminal statusline | Connect or disconnect them |
 | Model for questions | haiku, sonnet or opus |
-| Answer permission requests in the pet | A card next to the cube for Claude Code permission requests (on by default) |
+| Where to answer permission requests | Choose the original app or the card in Pixel Pet (the default). Your existing choice carries over |
 | Event log | Writes to `~/.pixelpet/events.log` |
 | **Calls** | |
 | Remind about calls | Reminders from the Mac's calendars (off by default). Shows the access status and how many calendars the cube can see |

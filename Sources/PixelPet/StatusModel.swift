@@ -8,6 +8,9 @@ import PetCore
 final class StatusModel {
     var sessions = SessionList(claude: [], codex: [], now: Date())
     var showFinished = false
+    var expandedID: String?
+    @ObservationIgnored var revealOnOpen: String?
+    @ObservationIgnored var onActivated: (() -> Void)?
     var maxHeight: CGFloat = 640
     /// Opening the card returns the scroll position to the first waiting session.
     var opening = 0

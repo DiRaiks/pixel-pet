@@ -5,6 +5,7 @@ The project was built in milestones. Each milestone was merged into `main` after
 ## Unreleased
 
 ### Added
+- **Return to a session.** The status card shows the agent, host and a short folder path. Sessions in one folder have distinct IDs. Bring the running app forward, or copy a path or session ID. Click a notification to reveal the row when the host is unavailable.
 - **Reacts to what you do.** When no agent is working, the cube reacts to you: keys pop up over it and it nods while you type, it holds a gamepad over games, eats popcorn over videos and wears glasses over code. It also gets dizzy after fast Space switches, watches an app's icon bounce when it opens, waves goodbye to an app you used for a long time, waves off an ejected USB stick, waves at a copy of itself on a new display and flips a badge when the keyboard layout changes. It needs no permissions and reads only the time since your last key press, never the keys; the setting is Settings → "Notice what I'm doing".
 - **Codex subagents.** Agents that a Codex session starts now count as its subagents, as in Claude Code: a dot on its block, "+N sub." in the status card, and copies that pop out and come back. Codex's own helper threads (approval review, compaction) still don't show.
 - **Updates.** The downloaded app checks for a new version once a day; when there is one, a box floats down on a balloon next to the cube. Click the cube to see what's new, then click Update: the cube unpacks the box, Sparkle checks the signature and Developer ID before it installs, and after the restart the cube pops out of a big box. Settings → Updates turns the check off (then the app never goes online by itself) or installs updates automatically, the menu has "Check for Updates…", and builds from source don't check.
@@ -34,6 +35,7 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **README pictures.** The README now has animated states, looks, card screenshots and usage examples, made with the new `--export-readme` flag.
 
 ### Changed
+- **Where to answer.** Choose the original app or Pixel Pet in Settings. The previous choice carries over. The permission card shows the scope of a persistent rule before you allow it.
 - **Waiting sessions come first.** The status card counts all waits and shows the oldest first across both columns. Finished turns fold away, and long lists scroll under the limits.
 - **Clearer small icons.** The meeting alarm clock is now a round red clock with brass bells and two hands, placed so the bells stay on the canvas. The on-air bubble shows a studio mic on a stand with a separate recording dot, the break bubble a teal coffee mug with teal steam, and the YubiKey has a bigger silver plug and keeps clear of the outline. The battery for Low Power Mode and for a low battery is now in one place, top left.
 - **Calmer long loops, and a press you can feel.** States that can last for hours now move less: typing, idle, sleep, music, overheating, the offline sign, the tired battery and the meeting clock are all calmer. An error's red flash and shake, and the low-limit shake, play once at the start; only the dizzy part repeats. When you press the pet, it moves down a pixel at once and comes back up when you let go, start dragging or it starts listening.
@@ -43,6 +45,7 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **Going home.** Drop the pet anywhere along the top edge of a screen (at the edge, above it, or up to 60 pt below) and it slides into that screen's home. Before, you had to drop it within 90 pt of the notch or the burrow in the middle.
 
 ### Fixed
+- **Permission previews.** A request carries its own preview even when the pet missed the start of the tool call. The preview clears after the answer.
 - **A busy stack keeps requests visible.** A waiting agent can take one of the four slots below the dots. The dots turn amber when all four are waiting.
 - **Clicking “!” or “?” brings up the request or the waiting list.** An update can take the click only while its box is visible.
 - **The candle stays lit all night.** On a candle night, the candle went out at midnight, the lamp came on, and at 03:00 the candle was back. The night was counted by a day number that changes at UTC midnight, not local midnight. Now one light holds from 22:00 to 05:00 in any time zone.

@@ -352,9 +352,21 @@ struct SettingsView: View {
                 Picker(L("Model for questions (⌃⌥K)", "Модель для вопросов (⌃⌥K)"), selection: $model.askModel) {
                     ForEach(Choices.models, id: \.self) { Text($0).tag($0) }
                 }
-                Toggle(L("Answer permission requests in the pet", "Отвечать на запросы разрешений в кубике"), isOn: $model.approveFromPet)
-                    .help(L("A card by the pet shows what the agent wants to run or change, with Allow and Deny. Waits up to a minute, then Claude Code asks the usual way",
-                             "Карточка у кубика показывает, что агент хочет выполнить или изменить, с кнопками «Разрешить» и «Запретить». Ждёт до минуты, потом Claude Code спросит как обычно"))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L("Where to answer permission requests", "Где отвечать на запросы разрешений"))
+                    Picker(L("Where to answer permission requests", "Где отвечать на запросы разрешений"),
+                           selection: $model.approveFromPet) {
+                        Text(L("In the original app", "В исходном приложении")).tag(false)
+                        Text(L("In Pixel Pet", "В кубике")).tag(true)
+                    }
+                    .labelsHidden().pickerStyle(.segmented)
+                    Text(model.approveFromPet
+                         ? L("Allow or deny in the card. After 60 seconds Claude Code takes over.",
+                             "Разрешить или запретить можно в карточке. Через 60 секунд запрос вернётся в Claude Code.")
+                         : L("Answer in Claude Code right away. The pet shows which session is waiting.",
+                             "Отвечайте сразу в Claude Code. Кубик покажет, какая сессия ждёт."))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle(L("Event log (~/.pixelpet/events.log)", "Журнал событий (~/.pixelpet/events.log)"), isOn: $model.logEvents)
                     .help(L("Only session ids, projects and event names, no text", "Только id сессий, проекты и имена событий, без текстов"))
             }

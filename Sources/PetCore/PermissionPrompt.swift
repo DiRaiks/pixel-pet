@@ -25,7 +25,8 @@ public struct PermissionPrompt: Equatable, Sendable, Identifiable {
     /// one plain rule, and the checkbox then says so instead of naming just part of it.
     public let ruleSummary: String?
     /// Where the session runs (`__CFBundleIdentifier`, `TERM_PROGRAM` of the Claude Code process).
-    public let host: AgentHost?
+    public let target: SessionTarget
+    public var host: AgentHost? { target.host }
     /// The session's transcript: answering in Claude Code writes the call's result there at once, while the
     /// Claude app keeps the hook running for up to a minute after its own dialog was answered.
     public let transcriptPath: String?
@@ -54,7 +55,8 @@ public struct PermissionPrompt: Equatable, Sendable, Identifiable {
             detail: (input["description"] as? String).flatMap { $0.isEmpty ? nil : visible($0) },
             suggestions: suggestions.flatMap { try? JSONSerialization.data(withJSONObject: $0) },
             ruleSummary: suggestions.flatMap(ruleSummary),
-            host: AgentHost(bundleID: json["pixelpet_app"] as? String, term: json["pixelpet_term"] as? String),
+            target: SessionTarget(sessionID: session, cwd: json["cwd"] as? String,
+                                  host: AgentHost(bundleID: json["pixelpet_app"] as? String, term: json["pixelpet_term"] as? String)),
             transcriptPath: (json["transcript_path"] as? String).flatMap { $0.hasPrefix("/") && $0.hasSuffix(".jsonl") ? $0 : nil },
             toolUseID: (json["tool_use_id"] as? String).flatMap { $0.isEmpty ? nil : $0 })
     }
@@ -133,6 +135,30 @@ public struct PermissionPrompt: Equatable, Sendable, Identifiable {
               let rule = rules.first as? [String: Any] else { return nil }
         if let content = rule["ruleContent"] as? String, !content.isEmpty { return visible(content) }
         return rule["toolName"] as? String
+    }
+
+    /// Keep a common set of added rules readable. Unfamiliar updates are shown in full, never summarized away.
+    public var ruleDetails: String? {
+        guard let suggestions, let updates = try? JSONSerialization.jsonObject(with: suggestions) else { return nil }
+        if let changes = updates as? [[String: Any]], !changes.isEmpty {
+            let readable = changes.compactMap(Self.describeRules)
+            if readable.count == changes.count { return Self.visible(readable.joined(separator: "\n\n")) }
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: updates, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        else { return nil }
+        return Self.visible(String(decoding: data, as: UTF8.self))
+    }
+
+    private static func describeRules(_ change: [String: Any]) -> String? {
+        guard change["type"] as? String == "addRules", change.count == 4,
+              let destination = change["destination"] as? String, let behavior = change["behavior"] as? String,
+              let rules = change["rules"] as? [[String: String]], !rules.isEmpty else { return nil }
+        var lines = ["\(behavior) · \(destination)"]
+        for rule in rules {
+            guard let tool = rule["toolName"], Set(rule.keys).isSubset(of: ["toolName", "ruleContent"]) else { return nil }
+            lines.append(rule["ruleContent"].map { "\(tool)(\($0))" } ?? tool)
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// What kind of thing is asked, for the card's title.
@@ -221,6 +247,7 @@ public struct AgentHost: Equatable, Sendable {
     /// `TERM_PROGRAM` values, for shells that don't pass the bundle id on.
     static let terms: [String: String] = [
         "Apple_Terminal": "com.apple.Terminal", "iTerm.app": "com.googlecode.iterm2", "ghostty": "com.mitchellh.ghostty",
+        "zed": "dev.zed.Zed", "Zed": "dev.zed.Zed",
         "WarpTerminal": "dev.warp.Warp-Stable", "vscode": "com.microsoft.VSCode", "WezTerm": "com.github.wez.wezterm",
     ]
 
@@ -237,6 +264,12 @@ public struct AgentHost: Equatable, Sendable {
 /// How long a permission request waits for the pet, at each layer: the pet lets go first, then the hook's
 /// `nc`, then Claude Code's timeout for the hook, so it never cuts off an answer in flight.
 public enum PermissionWait {
+    public static let armDelay: TimeInterval = 0.5
+
+    public static func canHold(approveFromPet: Bool, visible: Bool, doNotDisturb: Bool) -> Bool {
+        approveFromPet && visible && !doNotDisturb
+    }
+
     public static let window: TimeInterval = 60
     public static let ncTimeout = 70
     public static let hookTimeout = 75

@@ -154,6 +154,12 @@ final class PermissionDesk {
     var onAnswered: (() -> Void)?
     var isShown: Bool { panel.isShown }
 
+    /// Return to the current prompt without closing it (closing hands it back to the host).
+    func bringForward() {
+        guard panel.isShown else { return }
+        panel.show(from: pet.anchorView, animated: false)
+    }
+
     /// The card is up with a request from this session: a notification would only repeat it.
     func isAsking(_ sessionID: String) -> Bool {
         panel.isShown && queue.prompts.contains { $0.sessionID == sessionID }

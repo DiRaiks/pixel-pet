@@ -147,13 +147,15 @@ Agent blocks stack next to the cube, one per session: Claude Code on the right, 
 | Grey | Idle |
 | Green flash | Just finished |
 | Dot on a block | Subagents are running |
-| Ellipsis on top | More than 5 sessions on that side (4 blocks show) |
+| Ellipsis on top | More than 5 sessions on that side. Waiting sessions get priority for the 4 visible blocks. The dots turn amber when all 4 are waiting |
 
 Codex blocks never turn amber. Codex doesn't write "waiting for approval" to its session files, and the pet reads Codex status from those files.
 
 ### Status panel
 
 Click the cube to open the status panel. It shows the 5-hour and weekly limits and, for each session, what the agent is doing now, with a timer in seconds.
+
+Click **!** or **?** to bring the current permission request forward or see the waiting sessions. The panel counts every wait across both columns and lists the oldest wait first, then other waits, recent errors and running sessions. Expand **Finished** to see completed turns. Only the session list scrolls, so the limits stay in view.
 
 <p><img src="docs/images/status-card.png" width="380" alt="Status panel: limits, and a session running a command with a seconds clock, the turn's length and steps"></p>
 

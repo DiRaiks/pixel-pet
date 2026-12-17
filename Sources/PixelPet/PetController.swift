@@ -67,9 +67,6 @@ final class PetController {
     /// A new version: the box waits by the pet while calm until clicked, and is unpacked while it downloads.
     enum Parcel { case waiting, unpacking }
     private(set) var parcel: Parcel?
-    /// The first click after a box arrives opens it even with the pet busy (then there's no box to see);
-    /// after that a busy pet's click is its own again, and the menu has the update.
-    private var parcelSeen = false
     /// A click on the box: open the update card.
     var onOpenUpdate: (() -> Void)?
     /// The weekly recap is in: reads the newspaper while calm, until clicked.
@@ -110,8 +107,8 @@ final class PetController {
     /// Codex agents, drawn in the left column.
     private var codexAgents: [AgentCube] = []
     private var drain = 0
-    /// Extra hooks for the app: a plain click (after the hop) and the start of a drag.
-    var onTap: (() -> Void)?
+    /// A tap on an alert should reveal the waiting session even when the status card is already open.
+    var onTap: ((_ waiting: Bool) -> Void)?
     /// A click while the pet gets ready for a call: dismiss that reminder (the card doesn't open).
     var onDismissMeeting: (() -> Void)?
     var onDragStart: (() -> Void)?
@@ -527,7 +524,6 @@ final class PetController {
     func setParcel(_ next: Parcel?) {
         guard next != parcel else { return }
         let arriving = parcel == nil && next == .waiting
-        if arriving { parcelSeen = false }
         parcel = next
         applyRest()
         if arriving, restingState == .updateWait { react(.updateArrive) }
@@ -1082,32 +1078,32 @@ final class PetController {
         view.onMouseMove = { [weak self] x in self?.mouseMoved(x: x) }
         view.onClick = { [weak self] in
             guard let self else { return }
-            if restingState == .meetingSoon || restingState == .meetingNow, !config.isHome {
+            let visible = held?.state ?? player.state
+            let cue = visible == .peekHold ? mood : visible
+            switch PetClick(visible: cue, hasParcel: parcel != nil) {
+            case .waiting:
+                onTap?(true)
+                return
+            case .dismissMeeting:
                 // "Got it": the headset comes off, a little hop, and the card stays shut this time.
                 onDismissMeeting?()
                 react(.hop)
                 return
-            }
-            if restingState == .breakHint, !config.isHome {
+            case .snoozeBreak:
                 // "Later": the mug goes away for 15 minutes.
                 if breakClock.snooze(now: Date()) != nil { applyRest() }
                 react(.hop)
                 return
-            }
-            // A new version waiting: a click on the box opens it, and so does the first click after it came
-            // even with the pet busy and no box in sight.
-            if parcel != nil, !config.isHome,
-               restingState == .updateWait || restingState == .updateUnpack || !parcelSeen {
-                parcelSeen = true
+            case .update:
                 onOpenUpdate?()
                 return
-            }
-            if restingState == .newspaper, !config.isHome {
+            case .news:
                 hasNews = false
                 applyRest()
                 react(.hop)
                 onOpenNews?()
                 return
+            case .standard: break
             }
             if Self.macRests.contains(restingState), !config.isHome {
                 // "Got it": back to idling (or the next thing in line) until this one ends.
@@ -1131,7 +1127,7 @@ final class PetController {
             } else {
                 react(.hop)
             }
-            onTap?()
+            onTap?(false)
         }
         view.onDragBegan = { [weak self] in
             guard let self else { return }

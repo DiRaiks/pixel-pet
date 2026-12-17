@@ -13,6 +13,7 @@ public struct AgentCube: Equatable, Sendable {
 
 /// Turns the session list into what the pet shows. Pure, so priorities are easy to test.
 public enum PetBrain {
+    public static let stackCapacity = 5
     public static let errorWindow: TimeInterval = 3
     public static let doneFlash: TimeInterval = 1.5
 
@@ -32,8 +33,25 @@ public enum PetBrain {
         return .idle
     }
 
+    /// The last slot becomes an ellipsis on overflow. Keep the whole column for strain and glances,
+    /// moving only hidden waits and the blocks they replace. Earlier peers keep their places.
+    static func stackOrder(_ sessions: [AgentSession]) -> [AgentSession] {
+        guard sessions.count > stackCapacity else { return sessions }
+        let visible = 0..<(stackCapacity - 1)
+        let hiddenWaits = sessions.indices.dropFirst(visible.count).lazy.filter { sessions[$0].status == .waiting }
+        let slots = [AgentSession.Status.idle, .working, .failed].flatMap { status in
+            visible.reversed().filter { sessions[$0].status == status }
+        }
+        let incoming = Array(hiddenWaits.prefix(slots.count))
+        var result = sessions
+        for (slot, index) in zip(slots.prefix(incoming.count).sorted(), incoming) {
+            result.swapAt(slot, index)
+        }
+        return result
+    }
+
     public static func cubes(for sessions: [AgentSession], now: Date) -> [AgentCube] {
-        sessions.map { s in
+        stackOrder(sessions).map { s in
             let status: AgentCube.Status
             switch s.status {
             case .working: status = .working
@@ -95,7 +113,7 @@ public enum PetBrain {
         }
     }
 
-    private static func isFreshFailure(_ s: AgentSession, _ now: Date) -> Bool {
+    static func isFreshFailure(_ s: AgentSession, _ now: Date) -> Bool {
         s.status == .failed && (s.failedAt.map { now.timeIntervalSince($0) < errorWindow } ?? false)
     }
 }

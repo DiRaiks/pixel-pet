@@ -141,7 +141,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !panel.isShown { agents.panelWillShow() }
             panel.toggle(from: pet.anchorView)
         }
-        pet.onTap = showPanel
+        pet.onTap = { [weak permissions, weak pet] waiting in
+            if let permissions, permissions.isShown { return permissions.bringForward() }
+            guard waiting, panel.isShown, let pet else { return showPanel() }
+            panel.show(from: pet.anchorView, animated: false)
+        }
 
         menu.onShowPanel = showPanel
         self.panel = panel

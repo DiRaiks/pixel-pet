@@ -196,6 +196,8 @@ struct StatusPanelView: View {
         }
         .padding(16)
         .frame(width: 340)
+        .frame(maxHeight: model.maxHeight)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
     }
@@ -293,15 +295,50 @@ private struct SessionsSection: View {
     let model: StatusModel
 
     var body: some View {
+        let list = model.sessions
         VStack(alignment: .leading, spacing: 8) {
-            Text(L("Sessions", "Сессии")).font(.headline)
-            if model.sessions.isEmpty && model.codexSessions.isEmpty {
+            HStack {
+                Text(L("Sessions", "Сессии")).font(.headline)
+                Spacer()
+                if list.waitingCount > 0 {
+                    let count = list.waitingCount
+                    Text(L("\(count) waiting", "\(count) \(Format.ru(count, "ждёт", "ждут", "ждут")) ответа"))
+                        .font(.callout.weight(.medium).monospacedDigit())
+                }
+            }
+            if list.rows.isEmpty && list.finished.isEmpty {
                 Text(emptyText).font(.callout).foregroundStyle(.secondary)
             } else {
-                ForEach(model.sessions, id: \.id) { SessionRow(session: $0, source: nil, now: model.now) }
-                ForEach(model.codexSessions, id: \.id) { SessionRow(session: $0, source: "Codex", now: model.now) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(list.rows) { row($0) }
+                        if !list.finished.isEmpty {
+                            Button {
+                                model.showFinished.toggle()
+                                model.onResize?()
+                            } label: {
+                                Label(L("Finished · \(list.finished.count)", "Завершённые · \(list.finished.count)"),
+                                      systemImage: model.showFinished ? "chevron.down" : "chevron.right")
+                            }
+                            .buttonStyle(.plain)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            if model.showFinished {
+                                ForEach(list.finished) { row($0) }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .id(model.opening)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 320)
             }
         }
+    }
+
+    private func row(_ entry: SessionList.Row) -> some View {
+        SessionRow(session: entry.session, source: entry.source == .codex ? "Codex" : nil, now: model.now)
     }
 }
 
@@ -486,7 +523,17 @@ typealias StatusPanel = CardPanel<StatusPanelView>
 extension CardPanel where Content == StatusPanelView {
     convenience init(model: StatusModel) {
         self.init(content: StatusPanelView(model: model))
-        onShow = { model.now = Date() }
+        onShow = { [weak self] in
+            model.now = Date()
+            model.showFinished = false
+            model.opening += 1
+            if let screen = self?.anchor?.window?.screen ?? NSScreen.main {
+                model.maxHeight = screen.visibleFrame.height - 16
+            }
+        }
+        model.onResize = { [weak self] in
+            DispatchQueue.main.async { self?.refit() }
+        }
         onTick = { model.now = Date() }
         // The step timers count seconds.
         tickInterval = 1

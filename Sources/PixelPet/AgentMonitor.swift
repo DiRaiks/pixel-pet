@@ -411,7 +411,7 @@ final class AgentMonitor {
         pet.setWaitingSince((sessions + codex).filter { $0.status == .waiting }.compactMap(\.waitingSince).min())
         let active = PetBrain.activeCount(sessions + codex)
         onChange?(active, current, codexWatcher == nil ? nil : codexLimits?.current(at: now))
-        status.sessions = sessions
+        status.sessions = SessionList(claude: sessions, codex: codex, now: now)
         status.limits = limits
         if noticing {
             noticeMoments(sessions: sessions + codex, fiveHour: current?.fiveHour, now: now)
@@ -419,7 +419,6 @@ final class AgentMonitor {
             subagentMoments.prime(count: PetBrain.subagentCount(sessions + codex))
         }
         lastFiveHour = current?.fiveHour
-        status.codexSessions = codex
         status.codexLimits = codexLimits
         status.codexEnabled = codexWatcher != nil
         status.hooksConnected = hooks.isInstalled

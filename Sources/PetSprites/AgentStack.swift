@@ -7,7 +7,7 @@ public enum AgentStack {
     public static let leftX = 2
     public static let bottomY = 24
     public static let step = 4
-    public static let maxVisible = 5
+    public static let maxVisible = PetBrain.stackCapacity
 
     public static func canvas(for cubes: [AgentCube], left: [AgentCube] = [], tick: Int) -> PixelCanvas {
         var c = PixelCanvas()
@@ -24,7 +24,8 @@ public enum AgentStack {
         }
         if overflow {
             let y = bottomY - (maxVisible - 1) * step + 1
-            for dx in stride(from: 0, through: 4, by: 2) { c.set(mirrored ? leftX + 2 - dx : x + dx, y, Palette.shade) }
+            let color = shown.allSatisfy { $0.status == .waiting } ? Palette.amber : Palette.shade
+            for dx in stride(from: 0, through: 4, by: 2) { c.set(mirrored ? leftX + 2 - dx : x + dx, y, color) }
         }
     }
 

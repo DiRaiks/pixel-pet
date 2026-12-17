@@ -34,6 +34,7 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **README pictures.** The README now has animated states, looks, card screenshots and usage examples, made with the new `--export-readme` flag.
 
 ### Changed
+- **Waiting sessions come first.** The status card counts all waits and shows the oldest first across both columns. Finished turns fold away, and long lists scroll under the limits.
 - **Clearer small icons.** The meeting alarm clock is now a round red clock with brass bells and two hands, placed so the bells stay on the canvas. The on-air bubble shows a studio mic on a stand with a separate recording dot, the break bubble a teal coffee mug with teal steam, and the YubiKey has a bigger silver plug and keeps clear of the outline. The battery for Low Power Mode and for a low battery is now in one place, top left.
 - **Calmer long loops, and a press you can feel.** States that can last for hours now move less: typing, idle, sleep, music, overheating, the offline sign, the tired battery and the meeting clock are all calmer. An error's red flash and shake, and the low-limit shake, play once at the start; only the dizzy part repeats. When you press the pet, it moves down a pixel at once and comes back up when you let go, start dragging or it starts listening.
 - **Livelier work.** The typing loop is now about 12 s of bursts at different lengths and speeds, with different pauses (a look at the screen, a blink, a short stop), instead of the same 1.2 s loop. While agents work, every 45–120 s the cube sips coffee, stretches, stops to think or types fast, and it looks at the agent blocks when one changes. It gets a mug after 10 minutes of work and a headband after 30, counted across turns with pauses of up to 10 minutes.
@@ -42,6 +43,8 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **Going home.** Drop the pet anywhere along the top edge of a screen (at the edge, above it, or up to 60 pt below) and it slides into that screen's home. Before, you had to drop it within 90 pt of the notch or the burrow in the middle.
 
 ### Fixed
+- **A busy stack keeps requests visible.** A waiting agent can take one of the four slots below the dots. The dots turn amber when all four are waiting.
+- **Clicking “!” or “?” brings up the request or the waiting list.** An update can take the click only while its box is visible.
 - **The candle stays lit all night.** On a candle night, the candle went out at midnight, the lamp came on, and at 03:00 the candle was back. The night was counted by a day number that changes at UTC midnight, not local midnight. Now one light holds from 22:00 to 05:00 in any time zone.
 - **No music from a booted iOS Simulator.** Its system sound server leaves the speakers open with nothing playing, and the cube danced to it. It now counts as a system service like the charger chime; an app playing sound in the simulator still counts.
 - **A call isn't music.** With headphones on during a call, clicking the call away no longer makes the cube dance to the call. Music never shows while the mic or camera is on. Sound from a call app (Zoom, Teams, Slack, Telegram, FaceTime and others) or from an app that records while it plays (a call in the browser) doesn't count as music, even with the mic muted.

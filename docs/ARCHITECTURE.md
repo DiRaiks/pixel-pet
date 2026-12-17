@@ -175,7 +175,9 @@ On top of that base state:
 - At home, `homeState` maps error, alert and question to `peekHold`, and everything else to `burrowed`. Under do-not-disturb, alert and question stay `burrowed` too.
 - At home, one-shots become a `peek`, or nothing under do-not-disturb.
 
-`PetBrain.cubes` maps sessions to agent blocks. A finished session flashes green for 1.5 s.
+`PetBrain.cubes` maps sessions to agent blocks. A finished session flashes green for 1.5 s. Each side keeps its first five slots until it overflows. Then `stackOrder` reserves the last slot for dots and swaps hidden waits into the other four slots, displacing idle, then working, then failed sessions. Four visible waits turn the dots amber. The full arrays still drive strain and glances.
+
+On refresh, `SessionList` combines both sources for the status card. Row identity includes the source. Waits sort by start time, followed by fresh failures, work, older failures, idle sessions and a collapsed group of completed turns. The one-second clock updates labels only. The session list scrolls within the space left by the fixed sections on the pet’s display.
 
 `nextChange` tells `AgentMonitor` when the picture will change without a new event. So one timer is enough, and nothing polls fast.
 
@@ -526,7 +528,7 @@ Only the downloaded app updates (`UpdateCenter`, Sparkle 2). `bundle.sh` writes 
 Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It turns each step into the update card (`UpdateModel.Phase`: checking, available, downloading, preparing, ready, up to date, failed, updated) and the box by the pet (`PetController.Parcel`).
 
 - **A scheduled check** that finds a version sets the parcel to `.waiting`. While the pet rests idle, the box floats down on a balloon (`updateArrive`) and waits (`updateWait`), like the Monday newspaper.
-  - A click on the box opens the card. The first click after it arrived also opens the card, even if the pet is busy (and no box is visible). After that, a busy pet's click does its usual action, and the menu's "Update to …" item at the top opens the card.
+  - `PetClick` opens the update card while the box is arriving, waiting or being unpacked. While it’s hidden, the menu’s “Update to …” item still opens the card. Clicking an alert brings the active permission card forward or opens the status card at the top of the list.
   - "Check for Updates…" opens the card at once, even with "Check for updates" off (the user asked, so it is not a background request). It shows nothing new while a background check is still running.
 - **Every way the card closes** (its buttons, a click elsewhere, Esc, another card opening) goes through `CardPanel.onClose` to `UpdateCenter.cardClosed()`:
   - a check in progress is cancelled;

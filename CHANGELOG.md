@@ -53,6 +53,7 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **Going home.** Drop the pet anywhere along the top edge of a screen (at the edge, above it, or up to 60 pt below) and it slides into that screen's home. Before, you had to drop it within 90 pt of the notch or the burrow in the middle.
 
 ### Fixed
+- **Translation.** The card stays inside the visible desktop as a long translation arrives, including a second answer streamed from Claude.
 - **Permission previews.** A request carries its own preview even when the pet missed the start of the tool call. The preview clears after the answer.
 - **A busy stack keeps requests visible.** A waiting agent can take one of the four slots below the dots. The dots turn amber when all four are waiting.
 - **Clicking “!” or “?” brings up the request or the waiting list.** An update can take the click only while its box is visible.

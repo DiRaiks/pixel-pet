@@ -22,11 +22,8 @@ final class TranslationModel {
         case failed(String)
     }
 
-    var phase = Phase.reading {
-        didSet { if phase != oldValue { onPhaseChange?() } }
-    }
-    /// The card re-fits its window to the new content.
-    @ObservationIgnored var onPhaseChange: (() -> Void)?
+    var phase = Phase.reading
+    @ObservationIgnored var onResize: (() -> Void)?
     var plan: TranslationPlan?
     var configuration: TranslationSession.Configuration?
 
@@ -37,9 +34,7 @@ final class TranslationModel {
         case failed(String)
     }
 
-    var claude: ClaudeState? {
-        didSet { if claude != oldValue { onPhaseChange?() } }
-    }
+    var claude: ClaudeState?
     /// Bumped on every new request and on close; a translation finishing for an older request is dropped.
     private(set) var request = 0
     /// How tall the translated text may get before it scrolls, from the screen the card is on.
@@ -111,6 +106,8 @@ struct TranslationView: View {
             content
         }
         .petCard()
+        // Stream updates can arrive before SwiftUI has measured the next line of text.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in model.onResize?() }
         .translationTask(model.configuration) { session in
             guard let plan = model.plan else { return }
             let request = model.request
@@ -272,8 +269,7 @@ final class Translator {
             self?.cancelClaude()
             self?.model.stopClaude()
         }
-        model.onPhaseChange = { [weak self] in
-            // Let SwiftUI lay out the new content first.
+        model.onResize = { [weak self] in
             DispatchQueue.main.async { self?.panel.refit() }
         }
         panel.onClose = { [weak self] in
@@ -374,7 +370,7 @@ final class Translator {
     private func open() {
         // Room for the header, the original and the buttons; the rest of the screen for the translation.
         let screen = pet.anchorView.window?.screen ?? NSScreen.main
-        model.maxResultHeight = max(160, min(480, (screen?.visibleFrame.height ?? 800) - 260))
+        model.maxResultHeight = max(64, min(480, (screen?.visibleFrame.height ?? 800) - 260))
         panel.show(from: pet.anchorView, animated: false)
         if panel.isShown { pet.setTalking(true) }
     }

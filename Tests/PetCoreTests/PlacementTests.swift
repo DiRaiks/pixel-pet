@@ -78,6 +78,52 @@ import Testing
         o.x < pet.maxX && o.x + size.width > pet.x && o.y < pet.maxY && o.y + size.height > pet.y
     }
 
+    /// SwiftUI can already have grown the panel from the top before the refit runs.
+    @Test func repairsPositionEvenWhenTheSizeAlreadyMatches() {
+        let screen = PetRect(x: -1440, y: -350, width: 1440, height: 797)
+        let pet = PetRect(x: -135, y: -325, width: 128, height: 128)
+        let grown = PetRect(x: -404, y: -440, width: 396, height: 650)
+        let content = PetSize(width: grown.width, height: grown.height)
+        let fixed = CardPlacement.frame(for: content, near: pet, in: screen, current: grown)
+        #expect(fixed.y >= screen.y && fixed.maxY <= screen.maxY)
+        #expect(fixed.x >= screen.x && fixed.maxX < pet.x)
+        #expect(fixed.height == grown.height)
+        #expect(CardPlacement.frame(for: content, near: pet, in: screen, current: fixed) == fixed)
+    }
+
+    @Test func streamingTranslationKeepsItsSideUntilItNeedsMoreSpace() {
+        let screen = PetRect(x: 0, y: 42, width: 1440, height: 797)
+        let pet = PetRect(x: 1305, y: 67, width: 128, height: 128)
+        var current: PetRect?
+        for height in [77.0, 184, 465, 543, 575, 639, 682, 650, 465, 241] {
+            let frame = CardPlacement.frame(for: PetSize(width: 396, height: height), near: pet,
+                                            in: screen, current: current)
+            #expect(frame.y >= screen.y && frame.maxY <= screen.maxY)
+            #expect(frame.height == height)
+            if height <= 640 {
+                #expect(frame.y == pet.maxY + CardPlacement.gap)
+            } else {
+                #expect(frame.maxX < pet.x)
+            }
+            current = frame
+        }
+    }
+
+    @Test func aNarrowWorkAreaDoesNotPushTheRightEdgeOutside() {
+        let screen = PetRect(x: 100, y: 80, width: 400, height: 900)
+        let pet = PetRect(x: 372, y: 100, width: 128, height: 128)
+        let frame = CardPlacement.frame(for: PetSize(width: 396, height: 300), near: pet, in: screen)
+        #expect(frame.x >= screen.x && frame.maxX <= screen.maxX)
+    }
+
+    @Test func limitsOversizedCardsOnOpenAndRefit() {
+        let pet = PetRect(x: 200, y: 400, width: 128, height: 128)
+        let huge = PetSize(width: 400, height: 1200)
+        let frame = CardPlacement.frame(for: huge, near: pet, in: area)
+        #expect(frame.y >= area.y && frame.maxY <= area.maxY)
+        #expect(CardPlacement.frame(for: huge, near: pet, in: area, current: frame) == frame)
+    }
+
     /// Room above: above, centered on the pet.
     @Test func aboveWhenThereIsRoom() {
         let pet = PetRect(x: 600, y: 300, width: 128, height: 128)

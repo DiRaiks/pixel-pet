@@ -35,8 +35,19 @@ public enum CardPlacement {
     public static let gap = 4.0
     public static let margin = 8.0
 
+    /// SwiftUI can resize a hosted panel before layout completes. Its size may be correct while its
+    /// bottom is off screen. Use the old frame only to prefer the same side of the pet.
+    public static func frame(for content: PetSize, near pet: PetRect, in area: PetRect,
+                             current: PetRect? = nil) -> PetRect {
+        let size = PetSize(width: min(content.width, area.width), height: min(content.height, area.height))
+        let above = current.map { $0.y + $0.height / 2 >= pet.y + pet.height / 2 } ?? true
+        let point = origin(for: size, near: pet, in: area, preferAbove: above)
+        return PetRect(x: point.x, y: point.y, width: size.width, height: size.height)
+    }
+
     public static func origin(for size: PetSize, near pet: PetRect, in area: PetRect, preferAbove: Bool = true) -> PetPoint {
-        let x = clamp(pet.x + pet.width / 2 - size.width / 2, area.x + margin, area.maxX - size.width - margin)
+        let inset = min(margin, max(0, (area.width - size.width) / 2))
+        let x = clamp(pet.x + pet.width / 2 - size.width / 2, area.x + inset, area.maxX - size.width - inset)
         let above = pet.maxY + gap, below = pet.y - gap - size.height
         for y in preferAbove ? [above, below] : [below, above] where y >= area.y && y + size.height <= area.maxY {
             return PetPoint(x: x, y: y)

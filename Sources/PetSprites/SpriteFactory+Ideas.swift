@@ -155,9 +155,8 @@ extension SpriteFactory {
 
     // MARK: Moments.
 
-    /// "Hey, over here!": a hop, then a raised arm waving side to side with a "!" by the head, and a small
-    /// hop back down. Played every ~45 s while an agent has been waiting on you for over a minute.
-    static func wave(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
+    /// A step to the side and a wave under the original permission or question mark.
+    static func wave(_ i: Int, _ look: Look, question: Bool, _ c: inout PixelCanvas) {
         let dys = [0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -2, -1, 0, 0]
         var s = BodyStyle(look: look)
         // Steps over to the left (clear of the agent blocks on the right) and back, a pixel at a time.
@@ -181,11 +180,11 @@ extension SpriteFactory {
                 c.set(tip.x + 3, tip.y - 2, Palette.steam)
             }
         }
-        if (2...10).contains(i), i % 4 < 3 {
-            // The arm takes the right side; LM's "!" goes left of his diamond, the paperclip's left of its loop.
-            let x = look.figure.isTall ? b.cx - 8 : b.cx - 1
-            c.fill(x, b.y0 - 7, 2, 3, Palette.amber)
-            c.fill(x, b.y0 - 3, 2, 1, Palette.amber)
+        // Keep the reason for the wait still while the pet steps aside and raises its arm.
+        if question {
+            drawQuestionMark(x: 21, y: 1, on: &c)
+        } else {
+            exclamation(x: 13 + look.headMarkShift, y: 3, on: &c)
         }
     }
 

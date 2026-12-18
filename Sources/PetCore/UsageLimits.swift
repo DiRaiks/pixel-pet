@@ -10,7 +10,7 @@ public struct LimitWindow: Codable, Equatable, Sendable {
     }
 }
 
-/// Subscription usage windows as last reported by Claude Code.
+/// Subscription usage windows as last reported by a provider.
 public struct UsageLimits: Codable, Equatable, Sendable {
     public static let fiveHourLow = 85.0
     public static let sevenDayLow = 90.0
@@ -54,8 +54,10 @@ public struct UsageLimits: Codable, Equatable, Sendable {
 
     public var isEmpty: Bool { fiveHour == nil && sevenDay == nil }
 
-    /// Combines two observations window by window. Usage within one window only grows, so the window that
-    /// resets later wins, and for the same window the higher usage wins. Arrival time alone means little:
+    /// Codex can report the same reset a few seconds apart. This is tiny relative to either period.
+    private static let resetTolerance: TimeInterval = 5
+
+    /// A later period wins. Within a period, keep the higher usage. Arrival time alone means little:
     /// an idle terminal can re-send an old window long after a fresher probe.
     public func merged(with other: UsageLimits) -> UsageLimits {
         let five = Self.pick(fiveHour, observedAt, other.fiveHour, other.observedAt)
@@ -70,7 +72,8 @@ public struct UsageLimits: Codable, Equatable, Sendable {
         case let (x?, nil): return (x, aAt)
         case let (nil, y?): return (y, bAt)
         case let (x?, y?):
-            if x.resetsAt != y.resetsAt { return x.resetsAt > y.resetsAt ? (x, aAt) : (y, bAt) }
+            let difference = x.resetsAt.timeIntervalSince(y.resetsAt)
+            if abs(difference) > resetTolerance { return difference > 0 ? (x, aAt) : (y, bAt) }
             if x.usedPercent != y.usedPercent { return x.usedPercent > y.usedPercent ? (x, aAt) : (y, bAt) }
             return aAt >= bAt ? (x, aAt) : (y, bAt)
         }

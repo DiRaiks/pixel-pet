@@ -134,8 +134,8 @@ struct SettingsView: View {
                 }
             }
             SettingSwitch(L("Repeat alert animations", "Повторять анимации напоминаний"),
-                          L("Keep moving while waiting for an answer or a call.",
-                            "Двигаться всё время, пока кубик ждёт ответа или напоминает о звонке."), $model.repeatAlerts)
+                          L("Repeat the wave every 45 seconds and keep call reminders moving.",
+                            "Махать каждые 45 секунд и повторять анимацию напоминания о звонке."), $model.repeatAlerts)
             SettingSwitch(L("Fewer details at ×2", "Меньше деталей при ×2"),
                           L("Always hide desk props. Automatic with four or more busy agents.",
                             "Всегда скрывать предметы на столе. От четырёх работающих агентов они скрываются сами."), $model.simplifySmall)

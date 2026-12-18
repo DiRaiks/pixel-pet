@@ -119,10 +119,10 @@ import Testing
     let t0 = Date(timeIntervalSince1970: 1_000_000)
 
     @Test func firstWaveAfterAMinuteThenEveryFortyFive() {
-        #expect(WaitNudge.next(since: t0, lastWave: nil) == t0.addingTimeInterval(60))
-        #expect(WaitNudge.next(since: t0, lastWave: t0.addingTimeInterval(60)) == t0.addingTimeInterval(105))
+        #expect(WaitNudge.next(since: t0, lastWave: nil, repeating: true) == t0.addingTimeInterval(60))
+        #expect(WaitNudge.next(since: t0, lastWave: t0.addingTimeInterval(60), repeating: true) == t0.addingTimeInterval(105))
         // A wave from an earlier wait doesn't shorten the new one.
-        #expect(WaitNudge.next(since: t0, lastWave: t0.addingTimeInterval(-10)) == t0.addingTimeInterval(60))
+        #expect(WaitNudge.next(since: t0, lastWave: t0.addingTimeInterval(-10), repeating: true) == t0.addingTimeInterval(60))
     }
 
     @Test func registryKnowsWhenTheWaitBegan() {

@@ -4,7 +4,13 @@ The project was built in milestones. Each milestone was merged into `main` after
 
 ## Unreleased
 
+### Fixed
+- **Usage limits.** Slight differences in the reset time could leave an old percentage on the card even after a refresh. Both periods now accept updated usage for the same window.
+
 ### Changed
+- **Call reminders.** After two bounces the clock keeps ticking. The cube blinks and glances up at it occasionally.
+- **Waiting for you.** A question, a permission request, a fresh error or a hardware key prompt stays visible when another agent finishes. Its block still turns green. The pet blinks, glances up at the sign and waves once after a minute. The sign stays visible until you answer. Turn on repeated alerts in Behavior to keep the previous rhythm.
+- **Reduce Motion.** Busy desks keep typing without the sideways shake. A held smile gives way to a new request.
 - **Session card.** The oldest request gets the quick action. Switch both providers between 5 hours and 7 days, with reset times and a warning for either period.
 - **Questions and translation.** Copy a full reply, one code block or either translation. Draft a follow-up while Claude answers and stop a second translation without losing the first.
 - **Weekly recap.** Daily bars separate active time from waiting. Dots mark days with no activity and dashes mark future days.

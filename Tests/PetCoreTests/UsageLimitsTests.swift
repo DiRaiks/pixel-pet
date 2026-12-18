@@ -167,6 +167,35 @@ import Testing
         #expect(probe.merged(with: oldSnapshot).observedAt == at(0))
     }
 
+    @Test func resetDriftCannotPinAnOldPercentage() {
+        // A cached Codex sample reported the weekly reset one second later than the live session.
+        let cached = UsageLimits(fiveHour: LimitWindow(usedPercent: 28, resetsAt: at(3602)),
+                                 sevenDay: LimitWindow(usedPercent: 17, resetsAt: at(450_001)), observedAt: at(0))
+        let live = UsageLimits(fiveHour: LimitWindow(usedPercent: 31, resetsAt: at(3600)),
+                               sevenDay: LimitWindow(usedPercent: 76, resetsAt: at(450_000)), observedAt: at(60))
+        #expect(cached.merged(with: live) == live)
+        #expect(live.merged(with: cached) == live)
+        var replay = cached
+        replay.observedAt = at(90)
+        #expect(live.merged(with: replay) == live)
+    }
+
+    @Test func freshFiveHourReadingCannotMaskWeeklyDrift() {
+        let saved = UsageLimits(fiveHour: LimitWindow(usedPercent: 28, resetsAt: at(3600)),
+                                sevenDay: LimitWindow(usedPercent: 17, resetsAt: at(450_001)), observedAt: at(60))
+        let week = UsageLimits(fiveHour: nil, sevenDay: LimitWindow(usedPercent: 76, resetsAt: at(450_000)),
+                               observedAt: at(30))
+        let merged = saved.merged(with: week)
+        #expect(merged.fiveHour == saved.fiveHour)
+        #expect(merged.sevenDay == week.sevenDay)
+        #expect(merged.observedAt == saved.observedAt)
+        #expect(!merged.sameWindows(as: saved))
+        let reset = UsageLimits(fiveHour: nil, sevenDay: LimitWindow(usedPercent: 1, resetsAt: at(1_054_800)),
+                                observedAt: at(450_010))
+        #expect(merged.merged(with: reset).sevenDay == reset.sevenDay)
+        #expect(reset.merged(with: merged).sevenDay == reset.sevenDay)
+    }
+
     @Test func laterWindowWinsAfterReset() {
         let before = UsageLimits(fiveHour: LimitWindow(usedPercent: 90, resetsAt: at(10)), sevenDay: nil, observedAt: at(0))
         let after = UsageLimits(fiveHour: LimitWindow(usedPercent: 3, resetsAt: at(18_010)), sevenDay: nil, observedAt: at(20))

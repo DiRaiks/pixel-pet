@@ -16,8 +16,30 @@ extension SpriteFactory {
         s.mouth = .tiny
         let b = c.body(s)
         let bob = i % 4 < 2 ? 0 : -1
-        for (y, row) in questionMark.enumerated() {
-            for (x, ch) in row.enumerated() where ch == "#" { c.set(b.cx + 5 + x, b.y0 - 9 + y + bob, Palette.amber) }
+        drawQuestionMark(x: b.cx + 5, y: b.y0 - 9 + bob, on: &c)
+    }
+
+    /// Keep the mark and body anchored. Only the eyes blink and glance up once per cycle.
+    static func quietWait(_ i: Int, _ look: Look, question: Bool, _ c: inout PixelCanvas) {
+        var s = BodyStyle(look: look)
+        if !question { s.cx = 14; s.blush = 0 }
+        s.mouth = question ? .tiny : .open
+        s.eyes = i == 1 ? .blink : (question ? .open : .wide)
+        if i == 3 {
+            s.lookY = -1
+            s.lookX = question || look.headMarkShift > 0 ? 1 : 0
+        }
+        let b = c.body(s)
+        if question {
+            drawQuestionMark(x: b.cx + 5, y: b.y0 - 9, on: &c)
+        } else {
+            exclamation(x: b.cx - 1 + look.headMarkShift, y: b.y0 - 7, on: &c)
+        }
+    }
+
+    static func drawQuestionMark(x: Int, y: Int, on c: inout PixelCanvas) {
+        for (dy, row) in questionMark.enumerated() {
+            for (dx, ch) in row.enumerated() where ch == "#" { c.set(x + dx, y + dy, Palette.amber) }
         }
     }
 
@@ -318,13 +340,13 @@ extension SpriteFactory {
     static func meetingSoon(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
         var s = BodyStyle(look: look)
         s.headset = true
-        s.highlightShift = i % 8 < 4 ? 0 : 1
-        let glancing = (6...8).contains(i)
+        s.highlightShift = (1...2).contains(i) ? 1 : 0
+        let glancing = i == 2
         s.lookX = glancing ? 1 : 0; s.lookY = glancing ? -1 : 0
-        s.eyes = i == 10 ? .blink : .open
+        s.eyes = i == 4 ? .blink : .open
         c.body(s)
-        // The hand ticks a quarter every 750 ms; a full turn a second was frantic for five minutes.
-        alarmClock(&c, x: 18, y: 1, hand: i / 3, ringing: false)
+        // One tick per second. The last second includes a short blink.
+        alarmClock(&c, x: 18, y: 1, hand: min(i, 3), ringing: false)
     }
 
     /// The last minute: the clock shakes and rings, the pet bounces, eyes wide.

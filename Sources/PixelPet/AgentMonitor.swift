@@ -251,6 +251,7 @@ final class AgentMonitor {
 
     private func receive(_ data: Data) {
         let now = Date()
+        var celebration: PetState?
         switch Inbound.parse(data, at: now) {
         case .hook(let event):
             switch event.kind {
@@ -273,13 +274,8 @@ final class AgentMonitor {
             let before = registry.sessions[event.sessionID]
             let reaction = registry.apply(event, at: now)
             notice(event.sessionID, before: before, reaction: reaction, codex: false)
-            switch reaction {
-            case .finished: pet.react(.celebrate)
-            case .finishedBig:
-                if pet.react(.flip) { pet.maybeHookahBreak() }
-            case .compacted: pet.moment(.compact)
-            case .failed, nil: break
-            }
+            if let shot = reaction?.celebration { celebration = shot }
+            if reaction == .compacted { pet.moment(.compact) }
         case .statusline(let snapshot):
             if pet.config.logEvents { EventLog.append(snapshot.logLine) }
             registry.apply(snapshot, at: now)
@@ -287,13 +283,14 @@ final class AgentMonitor {
         case nil:
             return
         }
-        refresh()
+        refresh(celebration: celebration)
     }
 
     /// Codex lines, in the order they were written. Catch-up batches update the picture without reactions.
     private func receive(_ batch: CodexWatcher.Batch, generation: Int) {
         guard codexWatcher != nil, generation == codexGeneration else { return }
         let now = Date()
+        var celebration: PetState?
         for output in batch.outputs {
             switch output {
             case .event(let event, let at):
@@ -305,18 +302,13 @@ final class AgentMonitor {
                 let live = !batch.isReplay && CodexRollout.isLive(at, now: now)
                 notice(event.sessionID, before: before, reaction: reaction, codex: true, posting: live, at: at)
                 guard live else { continue }
-                switch reaction {
-                case .finished: pet.react(.celebrate)
-                case .finishedBig:
-                    if pet.react(.flip) { pet.maybeHookahBreak() }
-                case .compacted: pet.moment(.compact)
-                case .failed, nil: break
-                }
+                if let shot = reaction?.celebration { celebration = shot }
+                if reaction == .compacted { pet.moment(.compact) }
             case .limits(let observed):
                 mergeCodex(observed)
             }
         }
-        refresh(noticing: !batch.isReplay)
+        refresh(noticing: !batch.isReplay, celebration: celebration)
     }
 
     private func mergeCodex(_ observed: UsageLimits) {
@@ -392,7 +384,7 @@ final class AgentMonitor {
     }
 
     /// `noticing: false` for catch-up: blocks may change, but the pet doesn't look over at history.
-    private func refresh(noticing: Bool = true) {
+    private func refresh(noticing: Bool = true, celebration: PetState? = nil) {
         let now = Date()
         registry.prune(now: now)
         codexRegistry.prune(now: now)
@@ -407,6 +399,11 @@ final class AgentMonitor {
         // Changing the meter never changes either service's readings in the card or the menu.
         let meter = pet.config.meterSource.limits(claude: current, codex: codexWatcher == nil ? nil : codexLimits?.current(at: now))
         pet.setMood(PetBrain.baseState(for: sessions + codex, limits: meter, now: now))
+        // Resolve both registries first. A wait or error in this same batch owns the pose.
+        if let celebration {
+            let shown = pet.react(celebration)
+            if shown && celebration == .flip { pet.maybeHookahBreak() }
+        }
         pet.setAgents(PetBrain.cubes(for: sessions, now: now), codex: PetBrain.cubes(for: codex, now: now),
                       noticing: noticing)
         pet.setDrain(meter?.drainRows(interior: Self.drainInterior) ?? 0)

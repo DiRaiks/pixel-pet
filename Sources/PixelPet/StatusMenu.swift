@@ -64,7 +64,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             .peek: L("Out of the notch", "Из чёлки"), .burrowed: L("At home (eyes)", "Дома (глаза)"),
             .peekHold: L("Peeking out", "Выглядывает"), .dive: L("Diving home", "Ныряет домой"), .yawn: L("Yawn", "Зевает"),
             .shy: L("Shy", "Смущается"), .angry: L("Angry", "Сердится"), .flip: L("Flip", "Сальто"), .tumble: L("Roll", "Перекат"),
-            .drip: L("Drop (LM)", "Капля (LM)"), .melt: L("Puddle (LM)", "Растекается (LM)"), .wave: L("Wave", "Машет"),
+            .drip: L("Drop (LM)", "Капля (LM)"), .melt: L("Puddle (LM)", "Растекается (LM)"), .wave: L("Wave for permission", "Машет, ждёт разрешения"),
+            .questionWave: L("Wave for an answer", "Машет, ждёт ответа"),
             .launch: L("Rocket", "Ракета"), .purr: L("Petted", "Гладят"), .sneeze: L("Sneeze", "Чихает"),
             .headphonesOn: L("Headphones on", "Надевает наушники"), .headphonesOff: L("Headphones off", "Снимает наушники"),
             .music: L("Music", "Музыка"), .onAir: L("On air", "В эфире"), .overheated: L("Overheated", "Перегрелся"),
@@ -146,8 +147,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         let states = statesItem
-        // `dragged` only makes sense under the cursor, so it isn't offered here.
-        for state in PetState.allCases where state != .dragged {
+        // Dragging needs a cursor. The quiet loops belong to the alert and question previews.
+        for state in PetState.allCases where ![.dragged, .alertWait, .questionWait].contains(state) {
             let entry = NSMenuItem(title: state.rawValue, action: #selector(pickState(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = state.rawValue

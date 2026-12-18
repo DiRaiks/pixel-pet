@@ -9,18 +9,26 @@ public enum AgentStack {
     public static let step = 4
     public static let maxVisible = PetBrain.stackCapacity
 
-    public static func canvas(for cubes: [AgentCube], left: [AgentCube] = [], tick: Int) -> PixelCanvas {
+    public static func needsAnimation(_ cubes: [AgentCube], repeatAlerts: Bool) -> Bool {
+        cubes.prefix(cubes.count > maxVisible ? maxVisible - 1 : maxVisible).contains {
+            $0.status == .working || $0.status == .failed || (repeatAlerts && $0.status == .waiting)
+        }
+    }
+
+    public static func canvas(for cubes: [AgentCube], left: [AgentCube] = [], tick: Int,
+                              repeatAlerts: Bool = false) -> PixelCanvas {
         var c = PixelCanvas()
-        column(cubes, mirrored: false, tick: tick, on: &c)
-        column(left, mirrored: true, tick: tick, on: &c)
+        column(cubes, mirrored: false, tick: tick, repeatAlerts: repeatAlerts, on: &c)
+        column(left, mirrored: true, tick: tick, repeatAlerts: repeatAlerts, on: &c)
         return c
     }
 
-    private static func column(_ cubes: [AgentCube], mirrored: Bool, tick: Int, on c: inout PixelCanvas) {
+    private static func column(_ cubes: [AgentCube], mirrored: Bool, tick: Int, repeatAlerts: Bool, on c: inout PixelCanvas) {
         let overflow = cubes.count > maxVisible
         let shown = overflow ? Array(cubes.prefix(maxVisible - 1)) : cubes
         for (k, cube) in shown.enumerated() {
-            draw(cube, slot: k, x: mirrored ? leftX : x, dot: mirrored ? -1 : 3, tick: tick, on: &c)
+            draw(cube, slot: k, x: mirrored ? leftX : x, dot: mirrored ? -1 : 3,
+                 tick: tick, repeatAlerts: repeatAlerts, on: &c)
         }
         if overflow {
             let y = bottomY - (maxVisible - 1) * step + 1
@@ -30,7 +38,8 @@ public enum AgentStack {
     }
 
     /// `dot`: where the subagent dot sits relative to the block, on the outer side.
-    private static func draw(_ cube: AgentCube, slot k: Int, x: Int, dot: Int, tick: Int, on c: inout PixelCanvas) {
+    private static func draw(_ cube: AgentCube, slot k: Int, x: Int, dot: Int, tick: Int,
+                             repeatAlerts: Bool, on c: inout PixelCanvas) {
         var y = bottomY - k * step
         switch cube.status {
         case .idle:
@@ -40,9 +49,9 @@ public enum AgentStack {
         case .working:
             c.agentCube(x, y, Palette.teal, spin: tick + k * 2)
         case .waiting:
-            if (tick + k * 3) % 12 < 3 { y -= 1 }
+            if repeatAlerts && (tick + k * 3) % 12 < 3 { y -= 1 }
             c.agentCube(x, y, Palette.amber)
-            if tick % 4 < 2 { c.set(x + 1, y + 1, Palette.amberDark) }
+            if repeatAlerts && tick % 4 < 2 { c.set(x + 1, y + 1, Palette.amberDark) }
         case .failed:
             c.agentCube(x, y, Palette.errorFill)
             if tick % 4 < 2 { c.set(x + 1, y + 1, Palette.errorDark) }

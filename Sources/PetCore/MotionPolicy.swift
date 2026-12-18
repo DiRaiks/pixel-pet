@@ -31,7 +31,7 @@ public enum MotionPolicy {
     public static func allowsOneShot(_ state: PetState) -> Bool {
         switch state {
         case .hop, .celebrate, .drop, .dive, .peek, .flip, .tumble, .drip, .melt, .yawn, .shy, .angry,
-             .wave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
+             .wave, .questionWave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
              .darkMode, .lightMode,
              .workSip, .workStretch, .workThink, .workRush, .glanceLeft, .glanceRight, .touchDone,
              .refill, .spawn, .recall, .spawnDesk, .recallDesk, .compact, .plugIn, .thrown, .dizzy, .splatLeft, .splatRight, .hookah, .hookahCloud,
@@ -41,7 +41,7 @@ public enum MotionPolicy {
         }
     }
 
-    /// A held frame shown for a moment instead of a skipped one-shot, so the event still registers.
+    /// A presentation frame that leaves the logical state and click action unchanged.
     public struct Cue: Equatable, Sendable {
         public let state: PetState
         public let frame: Int
@@ -52,7 +52,7 @@ public enum MotionPolicy {
         switch state {
         case .alert where frame == 8: Cue(state: .alert, frame: 0)
         case .question where frame == state.frameCount - 1: Cue(state: .question, frame: 0)
-        case .meetingNow where frame == state.frameCount - 1: Cue(state: .meetingSoon, frame: 6)
+        case .meetingNow where frame == state.frameCount - 1: Cue(state: .meetingSoon, frame: 2)
         default: nil
         }
     }

@@ -120,7 +120,7 @@ public enum SpriteFactory {
         case .tumble: tumble(i, look, &c)
         case .drip: drip(i, look, &c)
         case .melt: melt(i, look, &c)
-        case .wave: wave(i, look, &c)
+        case .wave, .questionWave: wave(i, look, question: state == .questionWave, &c)
         case .launch: launch(i, look, &c)
         case .purr: purr(i, look, &c)
         case .sneeze: sneeze(i, look, &c)
@@ -464,6 +464,11 @@ public enum SpriteFactory {
         c.set(x + 9, y, Palette.keyPlug)   // the key ring hole
     }
 
+    static func exclamation(x: Int, y: Int, on c: inout PixelCanvas) {
+        c.fill(x, y, 2, 3, Palette.amber)
+        c.fill(x, y + 4, 2, 1, Palette.amber)
+    }
+
     static func alert(_ i: Int, _ cubes: Bool, _ look: Look, _ c: inout PixelCanvas) {
         let hops = [0, 0, -1, -2, -3, -2, -1, 0, 0, 0, 0, 0]
         var s = BodyStyle(look: look)
@@ -471,11 +476,7 @@ public enum SpriteFactory {
         s.w = i == 7 ? 18 : 16; s.h = i == 7 ? 12 : 14
         s.eyes = .wide; s.lookX = 1; s.mouth = .open; s.blush = 0
         let b = c.body(s)
-        if i % 6 < 4 {
-            let x = b.cx - 1 + look.headMarkShift
-            c.fill(x, b.y0 - 7, 2, 3, Palette.amber)
-            c.fill(x, b.y0 - 3, 2, 1, Palette.amber)
-        }
+        exclamation(x: b.cx - 1 + look.headMarkShift, y: b.y0 - 7, on: &c)
         guard cubes else { return }
         let cy = 24 - ((i + 6) % 12 < 3 ? 1 : 0)
         c.agentCube(26, cy, Palette.amber)

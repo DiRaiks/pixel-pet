@@ -208,7 +208,7 @@ The states are in priority order: a higher one wins.
 | | State | Meaning |
 |---|---|---|
 | <img src="docs/images/error.png" width="80" alt=""> | **Error**: shakes, then gets dizzy | An agent's turn failed in the last 3 seconds |
-| <img src="docs/images/alert.png" width="80" alt=""> | **Alert** · one hop, then a steady "!" | An agent waits for permission: a command or file change to approve |
+| <img src="docs/images/alert.png" width="80" alt=""> | **Alert** · one hop, then a steady "!" even when another agent finishes | An agent waits for permission: a command or file change to approve |
 | <img src="docs/images/question.png" width="80" alt=""> | **Question**: leans in under a "?" | An agent waits for an answer: a question, a plan to approve, or a turn that ended with a question |
 | <img src="docs/images/break.png" width="80" alt=""> | **Break**: a steaming mug | An hour at the Mac without five minutes away (see [Breaks](#breaks)) |
 | <img src="docs/images/exhausted.png" width="80" alt=""> | **Spent**: lies flat, a clock ticking | A limit is used up (100%). Agents can't work until it resets |
@@ -233,7 +233,7 @@ The cube also plays short one-time animations:
 | <img src="docs/images/dizzy.png" width="80" alt=""> | <img src="docs/images/late-night.png" width="80" alt=""> | <img src="docs/images/swallow.png" width="80" alt=""> | <img src="docs/images/shake-head.png" width="80" alt=""> |
 | Shaken while dragged | From 10 pm: a lamp and tea | A file dropped on it: swallowed | A folder or an app dropped on it |
 | <img src="docs/images/hookah.png" width="80" alt=""> | <img src="docs/images/wave.png" width="80" alt=""> | <img src="docs/images/launch.png" width="80" alt=""> | <img src="docs/images/purr.png" width="80" alt=""> |
-| A hookah break | An agent has waited for you over a minute: a wave about every 45 s | An agent's `git push` succeeded: a rocket | Petted: move the cursor back and forth over it |
+| A hookah break | One wave after a minute with the original “!” or “?”. Enable repeated alerts for another wave every 45 seconds. | An agent's `git push` succeeded: a rocket | Petted: move the cursor back and forth over it |
 | <img src="docs/images/sneeze.png" width="80" alt=""> | <img src="docs/images/pumpkin.png" width="80" alt=""> | <img src="docs/images/fir.png" width="80" alt=""> | <img src="docs/images/late-night-candle.png" width="80" alt=""> |
 | Idle: a sneeze | October 25–31: a jack-o'-lantern | December 20 – January 7: a small fir tree | Every third night: a candle instead of the lamp, burning down by morning |
 
@@ -286,7 +286,7 @@ Under Settings → Notifications, choose a break every 45, 60 (default) or 90 mi
 
 ### Calls
 
-Turn on "Remind about calls" and the cube reads your Mac's calendars. 5 minutes before a meeting with a call link, it puts on a headset and an alarm clock ticks next to it. In the last minute, the clock rings, the cube bounces twice and looks up at the clock. The status panel shows the next call. Click the cube to dismiss the reminder for that call. The setting is off by default. macOS asks for calendar access when you turn it on.
+Turn on "Remind about calls" and the cube reads your Mac's calendars. 5 minutes before a meeting with a call link, it puts on a headset and an alarm clock ticks next to it. In the last minute, the clock rings and the cube bounces twice. Then it blinks and glances up at the ticking clock. The status panel shows the next call. Click the cube to dismiss the reminder for that call. The setting is off by default. macOS asks for calendar access when you turn it on.
 
 ### Weekly recap
 

@@ -11,7 +11,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
     /// a puddle and gathers back up.
     case drip, melt
     /// Ideas under review: waving for attention, a rocket launch, being petted, a sneeze.
-    case wave, launch, purr, sneeze
+    case wave, questionWave, launch, purr, sneeze
     /// The Mac around it (under review): headphones on and off, music playing, on air (mic or camera in
     /// use), running hot, low power, offline, battery full, a screenshot, dark and light mode.
     case headphonesOn, headphonesOff, music, onAir, overheated, lowPower, offline, batteryFull, screenshot,
@@ -98,7 +98,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         case .tumble: [90, 220, 80, 70, 70, 70, 90, 140, 220, 80, 70, 70, 70, 90, 140, 90]
         case .drip: [350, 120, 90, 70, 70, 70, 80, 90, 120, 400, 250, 300]
         case .melt: [300, 120, 100, 100, 100, 500, 120, 300, 80, 90, 90, 90, 100, 300]
-        case .wave: [160, 90, 110, 110, 110, 110, 110, 110, 110, 110, 90, 70, 60, 90, 110, 200]
+        case .wave, .questionWave: [160, 90, 110, 110, 110, 110, 110, 110, 110, 110, 90, 70, 60, 90, 110, 200]
         case .launch: [500, 300, 90, 90, 90, 90, 120, 80, 70, 60, 60, 60, 60, 80, 90, 120, 150, 100, 100, 140, 160, 300]
         case .purr: [140, 160, 160, 160, 160, 160, 160, 160, 160, 160, 160, 160, 200, 300]
         case .sneeze: [300, 220, 180, 180, 260, 80, 90, 110, 90, 90, 90, 160, 120, 300]
@@ -133,7 +133,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         case .thrown: [50, 45, 45, 45, 45, 45, 45, 60]
         case .splatLeft, .splatRight: [60, 80, 150, 120, 120, 100, 100, 90, 90, 150]
         case .hookah, .hookahCloud: [300, 250, 250, 300, 500, 250] + Self.repeating(8, 220) + [400, 500]
-        case .meetingSoon: Self.repeating(12, 250)
+        case .meetingSoon: [1000, 1000, 1000, 360, 120, 520]
         case .meetingNow: Self.repeating(8, 90)
         case .dizzy: Self.repeating(6, 90) + Self.repeating(8, 120)
         case .newspaperOpen: [300, 200, 200]
@@ -175,11 +175,25 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// The gesture carries the same mark and click target as the underlying wait.
+    public var waitWave: PetState? {
+        switch self {
+        case .alert: .wave
+        case .question: .questionWave
+        default: nil
+        }
+    }
+
+    /// Signals that take over immediately, including their at-home poses.
+    public var needsAttention: Bool {
+        waitWave != nil || self == .error || self == .touchKey || self == .touchKeyHome || self == .peekHold
+    }
+
     /// One-shots play once and hand control back to the base state.
     public var loops: Bool {
         switch self {
         case .hop, .celebrate, .peek, .drop, .dive, .yawn, .shy, .angry, .flip, .tumble, .drip, .melt,
-             .wave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
+             .wave, .questionWave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
              .darkMode, .lightMode,
              .workSip, .workStretch, .workThink, .workRush, .glanceLeft, .glanceRight, .touchDone,
              .refill, .spawn, .recall, .spawnDesk, .recallDesk, .compact, .plugIn, .thrown, .dizzy, .splatLeft, .splatRight, .hookah, .hookahCloud, .newspaperOpen,

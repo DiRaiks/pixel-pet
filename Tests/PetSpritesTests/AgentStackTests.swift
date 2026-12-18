@@ -21,10 +21,10 @@ import PetCore
         #expect(c.pixels.contains(Palette.agentDone))
     }
 
-    @Test func waitingCubeBounces() {
+    @Test func waitingCubeBouncesWithRepeatsEnabled() {
         let cube = [AgentCube(status: .waiting, subagents: 0)]
         let ys = (0..<12).map { tick in
-            (0..<32).first { y in AgentStack.canvas(for: cube, tick: tick).pixel(AgentStack.x + 2, y) != nil }
+            (0..<32).first { y in AgentStack.canvas(for: cube, tick: tick, repeatAlerts: true).pixel(AgentStack.x + 2, y) != nil }
         }
         #expect(Set(ys).count == 2)
     }

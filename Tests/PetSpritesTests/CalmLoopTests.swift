@@ -60,7 +60,23 @@ import PetCore
         #expect(d[0] + d[1] >= 1.2)
     }
 
-    /// The offline slash stays; the tired battery blinks once a loop; the meeting clock ticks, not spins.
+    @Test func calmMeetingTicksOnceASecondAndBlinks() {
+        let clock = frames(.meetingSoon)
+        let delays = PetState.meetingSoon.durations
+        #expect(delays.reduce(0, +) == 4)
+        var elapsed = 0.0
+        var ticks = [Double]()
+        for i in clock.indices {
+            let next = clock[(i + 1) % clock.count]
+            elapsed += delays[i]
+            if clock[i].pixels.prefix(9 * 32) != next.pixels.prefix(9 * 32) { ticks.append(elapsed) }
+        }
+        #expect(ticks == [1, 2, 3, 4])
+        #expect(delays.contains(0.12))
+        #expect(changes(clock.map { $0.pixels.dropFirst(9 * 32) }) >= 4)
+    }
+
+    /// The offline slash stays and the tired battery blinks once a loop.
     @Test func statusIconsHoldStill() {
         #expect(frames(.offline).allSatisfy { $0.pixels.contains(Palette.rec) })
         #expect(changes(frames(.tired).map { $0.pixels.filter { $0 == Palette.batteryRed }.count }) <= 2)

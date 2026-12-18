@@ -176,7 +176,7 @@ enum ReadmeExport {
             ("touch", [Clip(state: .idle, seconds: 0.6), Clip(state: .touchKey, seconds: 2.4), Clip(state: .touchDone),
                        Clip(state: .idle, seconds: 0.6)]),
             ("question", [Clip(state: .question, seconds: 2.6)]),
-            ("meeting", [Clip(state: .meetingSoon, seconds: 2.0), Clip(state: .meetingNow, seconds: 1.44)]),
+            ("meeting", [Clip(state: .meetingSoon, seconds: 2.0), Clip(state: .meetingNow, seconds: 4.72)]),
             ("break", [Clip(state: .idle, seconds: 0.6), Clip(state: .yawn), Clip(state: .breakHint, seconds: 2.6)]),
             ("newspaper", [Clip(state: .idle, seconds: 0.6), Clip(state: .newspaperOpen),
                            Clip(state: .newspaper, seconds: PetState.newspaper.totalDuration)]),
@@ -302,16 +302,18 @@ enum ReadmeExport {
         write(strainLineup(scale: 3), to: directory.appendingPathComponent("work-strain.png"))
     }
 
-    /// Frames with their delays. Boundaries are the state's own frame ends, plus the agent stack's 10 Hz beat
-    /// when blocks are shown.
-    static func timeline(_ clip: Clip) -> [(tick: Int, delay: Double)] {
-        let durations = clip.state.durations
+    /// Sample the player's actual frame boundaries, including the quieter loop after a call rings.
+    /// The agent stack adds its own 10 Hz beat when blocks are shown.
+    static func timeline(_ clip: Clip, from startPlayer: PetPlayer) -> [(tick: Int, delay: Double)] {
+        var clock = startPlayer
         let length = clip.seconds ?? clip.state.totalDuration
         var cuts: Set<Double> = [length]
-        var t = 0.0, i = 0
+        var t = 0.0
         while t < length {
-            t += durations[i]
-            i = i + 1 < durations.count ? i + 1 : clip.state.loopStart
+            let delay = clock.timeToNextFrame
+            guard delay.isFinite else { break }
+            clock.advance(by: delay)
+            t += delay
             if t < length { cuts.insert((t * 1000).rounded() / 1000) }
         }
         if !clip.cubes.isEmpty || !clip.codex.isEmpty {
@@ -338,7 +340,7 @@ enum ReadmeExport {
         return clips.flatMap { clip in
             // Resume the held reminder after a wave, just as on the desktop.
             if player.settledCue == nil || player.base != clip.state { player.play(clip.state) }
-            return timeline(clip).compactMap { step -> (CGImage, Double)? in
+            return timeline(clip, from: player).compactMap { step -> (CGImage, Double)? in
                 defer { player.advance(by: step.delay) }
                 let cue = player.settledCue
                 var body = SpriteFactory.frame(for: cue?.state ?? player.state, index: cue?.frame ?? player.frame,

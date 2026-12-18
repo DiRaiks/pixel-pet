@@ -337,11 +337,12 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
   - **Every day new** (`Look.resolve` with `daily`): the skin and accessory are picked from the date alone. A day keeps its look across restarts, and two days in a row never match. The pet redraws at midnight and after waking.
   - **Rotation** (flip, tumble) uses 3×3 supersampling with a deterministic majority vote. Accessories turn with the body; the face is redrawn upright.
 - **Timing.** Each `PetState` has a duration per frame, so key poses are held and in-between frames are quick.
-  - `PetPlayer` plays a looping base state with an optional one-shot on top. By default, a permission hop, question or call settles into a held pose. The player remembers that pose across a wave and returns an infinite frame delay until the next state change. `ReadmeExport` uses the same player.
+  - `PetPlayer` plays a looping base state with an optional one-shot on top. By default, a permission hop or question settles into a held pose. The player remembers that pose across a wave and returns an infinite frame delay until the next state change. After two bounces, a call keeps its `meetingNow` priority and click action while playing the quiet `meetingSoon` clock loop. `ReadmeExport` uses the same player.
+  - `AgentMonitor` resolves the mood after processing the entire event or batch and before playing a completion. A wait, a fresh error or a hardware key prompt interrupts both moving and held reactions. The completed block still turns green for 1.5 seconds. Suppressed celebrations and their follow-up breaks are discarded.
   - The pet can still have a 10 Hz timer for the agent stack while the body holds still.
   - `PetController` schedules exactly one timer per frame, set to the end of the current frame, with a tolerance of 25% capped at 50 ms.
   - The timer stops completely while the pet is hidden or occluded, or frozen under Reduce Motion.
-- **Agent stack.** `AgentStack` draws the 3×3 blocks on a separate 32×32 overlay: Claude Code at x 27–29 to the right of the body, Codex mirrored at x 2–4 on the left. Each block has its subagent dot on the outer side. Poses the pet holds while agents run stay clear of both columns (a test checks the left one). At home the stack is hidden, and the menu-bar counter replaces it.
+- **Agent stack.** `AgentStack` draws the 3×3 blocks on a separate 32×32 overlay: Claude Code at x 27–29 to the right of the body, Codex mirrored at x 2–4 on the left. Each block has its subagent dot on the outer side. Waiting blocks stay still unless repeats are enabled. Only visible moving blocks need the 10 Hz timer. Poses the pet holds while agents run stay clear of both columns (a test checks the left one). At home the stack is hidden, and the menu-bar counter replaces it.
 - **Reduce Motion.** `MotionPolicy` has three lists:
   - `stillFrame`: looping states that hold one frame, for example alert, error, dragged, low limit, the key touch, question, exhausted, the call, the Mac's resting states, the newspaper, the break hint, listening and the activity rests.
   - `allowsOneShot`: one-shots that are mostly movement are skipped (hop, celebrate, drop, dive, peek, flip, tumble, drip, melt, yawn, shy, angry, wave, launch, purr, sneeze, the Mac's one-shots, work moments and glances, spawn and recall, compact, throws, hookah, and others).
@@ -349,14 +350,14 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
 
 ### States
 
-`PetState` has 88 cases. The full list, with frame durations, is in `Sources/PetCore/PetState.swift`; `loops` says which ones loop.
+`PetState` has 89 cases. The full list, with frame durations, is in `Sources/PetCore/PetState.swift`; `loops` says which ones loop.
 
 | Kind | States |
 |---|---|
 | Looping (moods) | `idle`, `working`, `alert`, `question`, `lowLimit`, `exhausted`, `error`, `sleep`, `tired` |
 | Looping (home and helpers) | `burrowed`, `peekHold`, `dragged`, `talk`, `catchOpen`, `listening`, `listenQuiet` |
 | Looping (rests over idle or work) | `music`, `onAir`, `overheated`, `lowPower`, `offline`, `typingAlong`, `gamepad`, `popcorn`, `coding`, `touchKey`, `touchKeyHome`, `meetingSoon`, `meetingNow`, `newspaper`, `breakHint`, `updateWait`, `updateUnpack` |
-| One-shots (pet) | `hop`, `celebrate`, `drop`, `peek`, `dive`, `yawn`, `shy`, `angry`, `flip`, `tumble`, `drip`, `melt`, `wave`, `launch`, `purr`, `sneeze`, `thrown`, `dizzy`, `splatLeft`, `splatRight`, `hookah`, `hookahCloud` |
+| One-shots (pet) | `hop`, `celebrate`, `drop`, `peek`, `dive`, `yawn`, `shy`, `angry`, `flip`, `tumble`, `drip`, `melt`, `wave`, `questionWave`, `launch`, `purr`, `sneeze`, `thrown`, `dizzy`, `splatLeft`, `splatRight`, `hookah`, `hookahCloud` |
 | One-shots (agents and work) | `workSip`, `workStretch`, `workThink`, `workRush`, `glanceLeft`, `glanceRight`, `refill`, `spawn`, `recall`, `spawnDesk`, `recallDesk`, `compact`, `touchDone` |
 | One-shots (the Mac and the user) | `headphonesOn`, `headphonesOff`, `batteryFull`, `screenshot`, `darkMode`, `lightMode`, `plugIn`, `appLaunched`, `appQuit`, `usbIn`, `usbOut`, `newDisplay`, `layoutSwitch` |
 | One-shots (cards and features) | `newspaperOpen`, `swallow`, `shakeHead`, `listenIn`, `listenOut`, `updateArrive`, `updateDone` |
@@ -405,7 +406,7 @@ How the pet moves between the desk and home:
 
 - **Fidgets.** Yawn, tumble and sneeze (about a sixth are sneezes). For LM, `drip` or `melt` (about half and half) replace tumble (`Breaks.fidget(lidMan:)`). They play every 90–240 s, only while idle on the desk, with reactions on, no card open and Reduce Motion off.
 - **Tool bubble.** `ToolKind.current` takes the `currentTool` of the working Claude session heard from last. It maps built-in tools to an icon (run, search, read, edit). `PetController.workProps` adds it at the desk (`WorkProps.toolRun` and similar). It stays 2.5 s after a tool ends, so it does not blink between calls. Other tools, Codex and MCP show no bubble.
-- **Waving.** `SessionRegistry` keeps `waitingSince` per session. `AgentMonitor` passes the oldest wait to `PetController.setWaitingSince`. That schedules `wave` with `WaitNudge.next`: one minute after the wait starts, then every 45 s. It plays over a resting `alert` or `question`, but not at home, over a card or under Reduce Motion. If the pet was too busy, the wave is tried again a few seconds later.
+- **Waving.** `AgentMonitor` passes the oldest pending request time to `PetController.setWaitingSince`. After one minute `WaitNudge` schedules a single wave per uninterrupted wait. Repeated alerts add a wave every 45 seconds. An open card defers it. Hiding the pet, going home or enabling Reduce Motion suspends the timer. `wave` keeps the permission mark and `questionWave` keeps the question mark. Both route clicks to the waiting session. Changing the underlying state ends the gesture immediately.
 - **Rocket.** `AgentEvent.parse` marks a successful `PostToolUse` of Bash whose command runs `git push` as `pushed`. `isGitPush` blanks quoted text first, so a commit message that mentions it does not count; `-n` / `--dry-run` do not count either. The command itself is not kept. `AgentMonitor` plays `launch` through `moment`, at most once a minute. A launch that could not play does not use up the minute.
 - **Petting.** `PetView` reports mouse moves. `PettingDetector` counts direction changes of strokes of 4 pt or more. Three within 1.2 s pet the pet (`purr`), at most every 10 s, on the desk, over an idle, working or tired pet. Strokes count only while the pet is free to react.
 - **Holidays.** `Holiday.on` (by the Mac's date) adds `WorkProps.pumpkin` (October 25–31) or `.fir` (December 20 – January 7). They are drawn wherever the pet stands on the floor (`SpriteFactory.showsFloorProps`: not at home, in the air or against a wall). The midnight redraw changes them. New art stays out of the agent columns (0–4 and 27–31) below row 8; a test checks it.

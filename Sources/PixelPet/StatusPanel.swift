@@ -64,8 +64,9 @@ final class CardPanel<Content: View> {
         // Content set just before showing isn't laid out yet: measure it laid out, or the card is placed
         // for a stub and then grows over the pet.
         panel.contentView?.layoutSubtreeIfNeeded()
-        panel.setContentSize(panel.contentView?.fittingSize ?? NSSize(width: 340, height: 200))
-        let origin = position(for: panel.frame.size, near: petWindow.frame, on: petWindow.screen ?? NSScreen.main)
+        let frame = fittedFrame(near: petWindow)
+        panel.setFrame(frame, display: false)
+        let origin = frame.origin
         // Enter: fade in while settling 6 pt toward the pet, ease-out, under 200 ms.
         if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let lift: CGFloat = origin.y >= petWindow.frame.maxY ? 6 : -6
@@ -77,10 +78,9 @@ final class CardPanel<Content: View> {
                 context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
                 panel.animator().alphaValue = 1
                 // The window animator ignores setFrameOrigin (macOS 26+); the whole frame does animate.
-                panel.animator().setFrame(NSRect(origin: origin, size: panel.frame.size), display: true)
+                panel.animator().setFrame(frame, display: true)
             }
         } else {
-            panel.setFrameOrigin(origin)
             panel.alphaValue = 1
             panel.orderFrontRegardless()
         }
@@ -120,29 +120,18 @@ final class CardPanel<Content: View> {
         })
     }
 
-    /// Re-fits the card after its content changed, keeping the edge next to the pet in place, and then
-    /// keeping the whole card on screen (a long result grows it past the edge otherwise).
+    /// Recheck the position even when SwiftUI already resized the window to its fitting size.
     func refit() {
-        guard isShown, let petWindow = anchor?.window, let size = panel.contentView?.fittingSize,
-              size != panel.frame.size else { return }
-        let pet = petWindow.frame
-        // Grown past the edge of the screen where it is: placed again, which may move it to the other side
-        // of the pet rather than over it.
-        // By the middle, not the edge: SwiftUI may already have resized the window from its top, pulling
-        // its bottom edge below the pet's top.
-        let above = panel.frame.midY >= pet.midY
-        var fitted = size
-        if let area = (petWindow.screen ?? NSScreen.main)?.visibleFrame { fitted.height = min(fitted.height, area.height) }
-        // On the same side it grows away from the pet, from its edge nearest to it.
-        let origin = position(for: fitted, near: pet, on: petWindow.screen, preferAbove: above)
-        panel.setFrame(NSRect(origin: origin, size: fitted), display: true)
+        guard isShown, let petWindow = anchor?.window else { return }
+        panel.contentView?.layoutSubtreeIfNeeded()
+        let frame = fittedFrame(near: petWindow, current: PetRect(panel.frame))
+        if frame != panel.frame { panel.setFrame(frame, display: true) }
     }
 
-    /// Above the pet when there's room, otherwise below, otherwise beside it; centered and kept on screen.
-    private func position(for size: NSSize, near pet: NSRect, on screen: NSScreen?, preferAbove: Bool = true) -> NSPoint {
-        let area = (screen ?? NSScreen.main)?.visibleFrame ?? pet.insetBy(dx: -1000, dy: -1000)
-        let p = CardPlacement.origin(for: PetSize(size), near: PetRect(pet), in: PetRect(area), preferAbove: preferAbove)
-        return NSPoint(x: p.x, y: p.y)
+    private func fittedFrame(near pet: NSWindow, current: PetRect? = nil) -> NSRect {
+        let area = (pet.screen ?? NSScreen.main)?.visibleFrame ?? pet.frame.insetBy(dx: -1000, dy: -1000)
+        let size = panel.contentView?.fittingSize ?? NSSize(width: 340, height: 200)
+        return CardPlacement.frame(for: PetSize(size), near: PetRect(pet.frame), in: PetRect(area), current: current).ns
     }
 
     /// Debug aid (`--keep-cards`): scripted checks shouldn't be cut short by clicks elsewhere.

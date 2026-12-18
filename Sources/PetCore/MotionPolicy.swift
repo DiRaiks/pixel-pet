@@ -4,12 +4,12 @@ public enum MotionPolicy {
     /// States whose animation is mostly movement hold one telling frame instead.
     public static func stillFrame(for state: PetState) -> Int? {
         switch state {
-        case .alert: 0        // wide eyes and the "!"
+        case .alert, .alertWait: 0        // wide eyes and the "!"
         case .error: 6        // dizzy: spiral eyes, stars
         case .dragged: 0      // hanging under the cursor, no swing
         case .lowLimit: 8     // drained, worried, sweat drop, no shiver
         case .touchKey, .touchKeyHome: 0     // holding the key up, pad lit
-        case .question: 0     // "?" over a tilted head
+        case .question, .questionWait: 0     // "?" over a tilted head
         case .exhausted: 0    // lying spent, clock above
         case .meetingNow: 0   // headset on, the alarm ringing
         case .music: 0        // eyes shut, notes on both sides, no bob
@@ -50,8 +50,8 @@ public enum MotionPolicy {
     /// Keep the mark visible after landing, and look up at the clock after the second bounce.
     static func settle(_ state: PetState, after frame: Int) -> Cue? {
         switch state {
-        case .alert where frame == 8: Cue(state: .alert, frame: 0)
-        case .question where frame == state.frameCount - 1: Cue(state: .question, frame: 0)
+        case .alert where frame == 8: Cue(state: .alertWait, frame: 0)
+        case .question where frame == state.frameCount - 1: Cue(state: .questionWait, frame: 0)
         case .meetingNow where frame == state.frameCount - 1: Cue(state: .meetingSoon, frame: 2)
         default: nil
         }

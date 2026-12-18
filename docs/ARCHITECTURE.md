@@ -186,7 +186,7 @@ On refresh, `SessionList` combines both sources for the status card. Row identit
 
 ### Limits
 
-There are three sources, merged window by window. Within one window, usage only grows. So the window that resets later wins, and for the same window the higher usage wins.
+There are three sources, merged window by window. Within one window, usage only grows. Reset times up to five seconds apart identify the same window because Codex timestamps can drift. The higher usage wins within a window. A later period replaces it even if usage drops.
 
 1. **`rate_limit_event` from every `claude -p` run.** This is the main source, because the statusline never runs for Claude desktop sessions.
 2. **Statusline snapshots** from terminal sessions.
@@ -337,7 +337,7 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
   - **Every day new** (`Look.resolve` with `daily`): the skin and accessory are picked from the date alone. A day keeps its look across restarts, and two days in a row never match. The pet redraws at midnight and after waking.
   - **Rotation** (flip, tumble) uses 3×3 supersampling with a deterministic majority vote. Accessories turn with the body; the face is redrawn upright.
 - **Timing.** Each `PetState` has a duration per frame, so key poses are held and in-between frames are quick.
-  - `PetPlayer` plays a looping base state with an optional one-shot on top. By default, a permission hop or question settles into a held pose. The player remembers that pose across a wave and returns an infinite frame delay until the next state change. After two bounces, a call keeps its `meetingNow` priority and click action while playing the quiet `meetingSoon` clock loop. `ReadmeExport` uses the same player.
+  - `PetPlayer` plays a looping base state with an optional one-shot on top. By default, a permission hop or question settles into `alertWait` or `questionWait`. Only the eyes move during these loops. The original state still handles clicks and the loop resumes after a wave. After two bounces, a call keeps its `meetingNow` priority and click action while playing the quiet `meetingSoon` clock loop. `ReadmeExport` uses the same player.
   - `AgentMonitor` resolves the mood after processing the entire event or batch and before playing a completion. A wait, a fresh error or a hardware key prompt interrupts both moving and held reactions. The completed block still turns green for 1.5 seconds. Suppressed celebrations and their follow-up breaks are discarded.
   - The pet can still have a 10 Hz timer for the agent stack while the body holds still.
   - `PetController` schedules exactly one timer per frame, set to the end of the current frame, with a tolerance of 25% capped at 50 ms.

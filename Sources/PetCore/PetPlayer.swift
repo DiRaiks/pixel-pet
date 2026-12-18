@@ -24,10 +24,10 @@ public struct PetPlayer: Sendable {
 
     public var state: PetState { oneShot ?? base }
 
-    /// Wait marks hold still. A meeting keeps its quiet clock after the two bounces.
+    /// Quiet loops keep time independently of the entrance that owns the click.
     private var frameDuration: Double {
-        guard let cue = settledCue else { return state.durations[frame] }
-        return cue.state == .meetingSoon ? cue.state.durations[cue.frame] : .infinity
+        if let cue = settledCue { return cue.state.durations[cue.frame] }
+        return state.durations[frame]
     }
 
     /// Time until the current frame ends, for scheduling exactly one wake-up per frame.
@@ -85,7 +85,6 @@ public struct PetPlayer: Sendable {
     /// Returns true when the visible frame changed.
     @discardableResult
     public mutating func advance(by seconds: Double) -> Bool {
-        guard frameDuration.isFinite else { return false }
         accumulator = min(accumulator + seconds, Self.maxCatchUp)
         var changed = false
         while accumulator >= frameDuration - 1e-9 {

@@ -159,7 +159,7 @@ enum ReadmeExport {
             ("idle", [Clip(state: .idle)]),
             ("working", [Clip(state: .working, seconds: PetState.working.totalDuration + 0.05, cubes: work)]),
             ("claude-and-codex", [Clip(state: .working, seconds: 3, cubes: work, codex: codex)]),
-            ("alert", [Clip(state: .alert, seconds: 3, cubes: [.init(status: .waiting, subagents: 0)] + work.prefix(1))]),
+            ("alert", [Clip(state: .alert, seconds: 0.71 + PetState.alertWait.totalDuration, cubes: [.init(status: .waiting, subagents: 0)] + work.prefix(1))]),
             ("error", [Clip(state: .error, seconds: nil, cubes: [.init(status: .failed, subagents: 0)]), rest]),
             ("low-limit", [Clip(state: .lowLimit, seconds: 3.2, drain: 7)]),
             ("sleep", [Clip(state: .sleep)]),
@@ -175,7 +175,7 @@ enum ReadmeExport {
             ("home", [Clip(state: .burrowed, seconds: 2, menuBar: true), Clip(state: .peekHold, seconds: 2.5, menuBar: true)]),
             ("touch", [Clip(state: .idle, seconds: 0.6), Clip(state: .touchKey, seconds: 2.4), Clip(state: .touchDone),
                        Clip(state: .idle, seconds: 0.6)]),
-            ("question", [Clip(state: .question, seconds: 2.6)]),
+            ("question", [Clip(state: .question, seconds: PetState.question.totalDuration + PetState.questionWait.totalDuration)]),
             ("meeting", [Clip(state: .meetingSoon, seconds: 2.0), Clip(state: .meetingNow, seconds: 4.72)]),
             ("break", [Clip(state: .idle, seconds: 0.6), Clip(state: .yawn), Clip(state: .breakHint, seconds: 2.6)]),
             ("newspaper", [Clip(state: .idle, seconds: 0.6), Clip(state: .newspaperOpen),
@@ -338,7 +338,7 @@ enum ReadmeExport {
     static func render(_ clips: [Clip], scale: Int) -> [(CGImage, Double)] {
         var player = PetPlayer(base: .idle)
         return clips.flatMap { clip in
-            // Resume the held reminder after a wave, just as on the desktop.
+            // Resume the quiet loop after a wave, just as on the desktop.
             if player.settledCue == nil || player.base != clip.state { player.play(clip.state) }
             return timeline(clip, from: player).compactMap { step -> (CGImage, Double)? in
                 defer { player.advance(by: step.delay) }

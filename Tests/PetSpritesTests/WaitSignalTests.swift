@@ -22,6 +22,26 @@ import Testing
         }
     }
 
+    @Test(arguments: Figure.allCases)
+    func quietWaitBlinksAndGlancesWithoutMovingTheMark(figure: Figure) throws {
+        let look = Look(accessory: .scarf, figure: figure)
+        for state in [PetState.alert, .question] {
+            var player = PetPlayer(base: state)
+            player.advance(by: state.totalDuration)
+            let settled = try #require(player.settledCue)
+            let frames = SpriteFactory.frames(for: settled.state, agentCubes: false, look: look)
+            try #require(frames.count == 4)
+            let mark = frames[0].pixels.indices.filter { frames[0].pixels[$0] == Palette.amber }
+            #expect(mark.count == 8)
+            for f in frames {
+                #expect(f.pixels.indices.filter { f.pixels[$0] == Palette.amber } == mark)
+            }
+            #expect(frames[0] == frames[2])
+            #expect(frames[0] != frames[1] && frames[0] != frames[3] && frames[1] != frames[3])
+            #expect(settled.state.durations[1] == 0.12)
+        }
+    }
+
     private func shape(_ canvas: PixelCanvas) -> [Int] {
         let dots = canvas.pixels.indices.filter { canvas.pixels[$0] == Palette.amber }
         return dots.map { $0 - (dots.first ?? 0) }

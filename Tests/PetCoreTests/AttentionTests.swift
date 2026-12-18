@@ -43,7 +43,9 @@ import Testing
         #expect(pet.heldCue == nil)
         #expect(pet.frame == (waitFirst ? frame : 0))
         #expect(PetClick(visible: pet.state, hasParcel: true) == .waiting)
-        if waitFirst && mode == .normal { #expect(pet.settledCue?.state == signal) }
+        if waitFirst && mode == .normal {
+            #expect(pet.settledCue?.state == (signal == .alert ? .alertWait : .questionWait))
+        }
         let sessions = claude.ordered + codex.ordered
         let cubes = PetBrain.cubes(for: sessions, now: now)
         #expect(cubes.filter { $0.status == .waiting }.count == 1)
@@ -125,7 +127,30 @@ import Testing
                 pet.react(.flip, reduceMotion: false)
                 #expect(before > 0 && pet.frame == before && pet.timeToNextFrame == remaining)
                 pet.advance(by: 4)
-                #expect(pet.settledCue?.state == signal)
+                #expect(pet.settledCue?.state == (signal == .alert ? .alertWait : .questionWait))
+            }
+        }
+    }
+
+    @Test func touchKeepsItsOwnAnimationAndConfirmation() {
+        for reduced in [false, true] {
+            var pet = PetPlayer(base: .touchKey)
+            pet.react(.flip, reduceMotion: reduced)
+            #expect(pet.state == .touchKey && pet.heldCue == nil)
+            if reduced {
+                #expect(MotionPolicy.stillFrame(for: pet.state) == 0)
+            } else {
+                pet.advance(by: 0.15)
+                #expect(pet.frame == 1)
+            }
+            pet.setBase(.idle)
+            pet.react(.touchDone, reduceMotion: reduced)
+            if reduced {
+                #expect(pet.heldCue?.state == .touchDone && pet.oneShot == nil)
+            } else {
+                #expect(pet.oneShot == .touchDone)
+                pet.advance(by: PetState.touchDone.totalDuration)
+                #expect(pet.state == .idle)
             }
         }
     }

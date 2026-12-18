@@ -2,19 +2,25 @@ import Testing
 @testable import PetCore
 
 @Suite struct PetPlayerTests {
-    @Test func waitsSettleAndStayPutAfterWaving() {
+    @Test func quietWaitStaysAliveAcrossWaves() throws {
         for state in [PetState.alert, .question] {
             var player = PetPlayer(base: state)
-            #expect(player.advance(by: state.totalDuration) == true)
-            #expect(player.state == state)
-            let cue = player.settledCue
-            #expect(cue?.state == state)
-            #expect(cue?.frame == 0)
-            #expect(player.timeToNextFrame.isInfinite)
-            #expect(player.advance(by: 100) == false)
-            player.play(.wave)
+            player.advance(by: state.totalDuration)
+            let cue = try #require(player.settledCue)
+            #expect(cue.frame == 0)
+            #expect(MotionPolicy.stillFrame(for: state) == 0)
+            for _ in 0..<12 {
+                let delay = player.timeToNextFrame
+                try #require(delay > 0 && delay < 2)
+                let pose = player.settledCue
+                #expect(player.advance(by: delay) == true)
+                #expect(player.settledCue != pose && player.settledCue?.state == cue.state)
+                #expect(player.state == state && PetClick(visible: player.state, hasParcel: true) == .waiting)
+            }
+            let wave = try #require(state.waitWave)
+            player.play(wave)
             #expect(player.settledCue == nil)
-            player.advance(by: PetState.wave.totalDuration)
+            player.advance(by: wave.totalDuration)
             #expect(player.settledCue == cue)
             player.setBase(.working)
             #expect(player.settledCue == nil)
@@ -57,7 +63,7 @@ import Testing
         #expect(player.frame == 2 && player.settledCue == nil)
         player.repeatAlerts = false
         player.advance(by: 2)
-        #expect(player.settledCue?.state == .alert)
+        #expect(player.settledCue?.state == .alertWait)
         player.play(.wave)
         player.setBase(.meetingNow)
         #expect(player.state == .meetingNow && player.frame == 0)

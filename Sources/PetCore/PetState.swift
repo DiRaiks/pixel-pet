@@ -26,6 +26,8 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
     case touchKeyHome
     /// An agent waits for an answer rather than a permission: a "?" and a tilted head.
     case question
+    /// Presentation loops after the permission hop or question tilt. The original state owns clicks.
+    case alertWait, questionWait
     /// Limits: the 5-hour window reset (refills from the bottom); a limit reached (lies spent, a clock above).
     case refill, exhausted
     /// Subagents: little copies pop out of the pet, and come back when they're done.
@@ -121,6 +123,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         case .touchKey, .touchKeyHome: Self.repeating(8, 150)
         case .touchDone: [90, 90, 90, 120, 150, 250, 300, 300]
         case .question: Self.repeating(8, 160) + [300, 300]
+        case .alertWait, .questionWait: [1880, 120, 1960, 640]
         case .refill: Self.repeating(8, 90) + [150, 200, 250, 300]
         case .exhausted: Self.repeating(8, 400)
         case .spawn: Self.repeating(8, 90) + [200, 250]

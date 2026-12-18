@@ -485,7 +485,7 @@ Open **Settings** from the menu with ⌘,. Changes apply immediately. **Revert c
 
 **Pet’s limit meter.** Claude is the default. Choose Codex or Off to change the fill, low-limit expression and refill animation. The status card and menu still list the available readings. If Codex monitoring is off, a Codex meter stays hidden.
 
-By default the cube settles after the first permission hop or the two call reminders. Turn on **Behavior → Repeat alert animations** for continuous movement. At ×2, the cube clears its desk when four or more agents work at once. **Fewer details at ×2** keeps the desk clear even with one agent.
+After a permission hop or question tilt, the cube blinks and glances up at the sign. After two bounces for a call, the clock keeps ticking. Turn on **Behavior → Repeat alert animations** for continuous movement. At ×2, the cube clears its desk when four or more agents work at once. **Fewer details at ×2** keeps the desk clear even with one agent.
 
 With **Reduce Motion** on in macOS (Accessibility → Display), the cube doesn't jump, get thrown or shake. Cards open without animation. Repeating alert states show one still frame.
 

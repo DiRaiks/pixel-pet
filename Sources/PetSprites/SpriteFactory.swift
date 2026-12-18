@@ -81,6 +81,7 @@ public enum SpriteFactory {
         case .swallow: swallow(i, look, &c)
         case .shakeHead: shakeHead(i, look, &c)
         case .question: question(i, look, &c)
+        case .alertWait, .questionWait: quietWait(i, look, question: state == .questionWait, &c)
         case .refill: refill(i, look, &c)
         case .exhausted: exhausted(i, look, &c)
         case .spawn: spawn(i, look, &c)

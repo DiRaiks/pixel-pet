@@ -147,8 +147,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         let states = statesItem
-        // `dragged` only makes sense under the cursor, so it isn't offered here.
-        for state in PetState.allCases where state != .dragged {
+        // Dragging needs a cursor. The quiet loops belong to the alert and question previews.
+        for state in PetState.allCases where ![.dragged, .alertWait, .questionWait].contains(state) {
             let entry = NSMenuItem(title: state.rawValue, action: #selector(pickState(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = state.rawValue

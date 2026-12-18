@@ -1291,7 +1291,7 @@ final class PetController {
         }
         let untilFrame = player.timeToNextFrame / animationRate
         let delay = max(0.008, animatedCubes ? min(untilFrame, 0.1) : untilFrame)
-        guard delay.isFinite else { return }  // Settled reminder with no moving blocks.
+        guard delay.isFinite else { return }
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }

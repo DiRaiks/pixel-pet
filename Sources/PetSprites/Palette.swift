@@ -314,8 +314,10 @@ public struct WorkProps: OptionSet, Hashable, Sendable {
     /// then steam off the top.
     static let strainBits = WorkProps(rawValue: 8192 | 16384)
 
-    public static func strain(_ level: Int) -> WorkProps {
-        WorkProps(rawValue: (max(0, min(3, level)) << 13) & strainBits.rawValue)
+    public static func strain(_ level: Int, reduceMotion: Bool = false) -> WorkProps {
+        // Only level three shakes the body sideways on each dip.
+        let limit = reduceMotion ? 2 : 3
+        return WorkProps(rawValue: (max(0, min(limit, level)) << 13) & strainBits.rawValue)
     }
 
     var strain: Int { (rawValue & Self.strainBits.rawValue) >> 13 }

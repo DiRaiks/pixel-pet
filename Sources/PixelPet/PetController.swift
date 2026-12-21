@@ -100,8 +100,7 @@ final class PetController {
     var onPlacementChange: (() -> Void)?
     /// System Settings → Accessibility → Display → Reduce motion.
     private(set) var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    /// Under Reduce Motion a skipped one-shot leaves a held frame for a moment instead.
-    private var held: MotionPolicy.Cue?
+    private var pendingBreak: DispatchWorkItem?
     private var heldGeneration = 0
     private var agents: [AgentCube] = []
     /// Codex agents, drawn in the left column.
@@ -177,8 +176,8 @@ final class PetController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                // A keyboard moment is pure motion: cut it short.
-                if self.reduceMotion, self.player.state.isAtDesk, self.player.state != .working {
+                self.scheduleWave()
+                if self.reduceMotion, let shot = self.player.oneShot, !MotionPolicy.allowsOneShot(shot) {
                     self.player.play(self.restingState)
                 }
                 self.render()
@@ -223,6 +222,7 @@ final class PetController {
 
     func setHidden(_ hidden: Bool) {
         config.isHidden = hidden
+        scheduleWave()
         hidden ? panel.orderOut(nil) : panel.orderFrontRegardless()
         updateClock()
         persist()
@@ -251,6 +251,8 @@ final class PetController {
         applyRest()
         if player.repeatAlerts != config.repeatAlerts {
             player.repeatAlerts = config.repeatAlerts
+            scheduleWave()
+            renderAgents()
             render()
             updateClock()
         } else if previousPace != config.animationPace {
@@ -298,28 +300,25 @@ final class PetController {
     @discardableResult
     func react(_ oneShot: PetState) -> Bool {
         guard player.state != .dragged else { return false }
+        if oneShot == .celebrate || oneShot == .flip {
+            guard !mood.needsAttention, listening == nil, !catching else { return false }
+        }
         let shown = config.isHome ? PetBrain.homeReaction(to: oneShot, doNotDisturb: config.doNotDisturb) : oneShot
         guard let shown, !(config.isHome && (player.state == .peekHold || player.state == .dive)) else { return false }
-        if reduceMotion, !MotionPolicy.allowsOneShot(shown) {
-            guard let cue = MotionPolicy.cue(for: shown) else { return false }
-            hold(cue)
-            return true
-        }
-        player.play(shown)
+        guard player.react(shown, reduceMotion: reduceMotion) else { return false }
+        if player.heldCue != nil { releaseHoldLater() }
         render()
         updateClock()
         return true
     }
 
-    private func hold(_ cue: MotionPolicy.Cue, for duration: TimeInterval = 1.5) {
+    private func releaseHoldLater() {
         heldGeneration += 1
         let generation = heldGeneration
-        held = cue
-        render()
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(duration))
-            guard let self, generation == heldGeneration else { return }
-            held = nil
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, generation == heldGeneration, player.heldCue != nil else { return }
+            player.clearHold()
             render()
         }
     }
@@ -450,12 +449,15 @@ final class PetController {
         let rest = resolvedRest()
         guard rest != restingState else { return }
         restingState = rest
+        if rest.needsAttention {
+            pendingBreak?.cancel()
+            pendingBreak = nil
+        }
         guard player.state != .dragged else { return }
         // Typing starts: the first moment comes a while later, not right away.
         if rest == .working { nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay()) }
         // A keyboard moment belongs to the typing; when that stops (talking, an alert, done) it stops too.
-        // A key wanting a touch cuts in at once.
-        if rest == .touchKey || rest == .touchKeyHome || (player.state.isAtDesk && player.state != .working) {
+        if player.state.isAtDesk && player.state != .working {
             player.play(rest)
         } else {
             player.setBase(rest)
@@ -581,7 +583,7 @@ final class PetController {
     /// Only while typing on the desk, never over another moment, and not too often.
     private var canHaveWorkMoment: Bool {
         !config.isHome && config.desktopReactions && player.state == .working && restingState == .working
-            && !reduceMotion && held == nil && !isCardOpen()
+            && !reduceMotion && player.heldCue == nil && !isCardOpen()
     }
 
     private func glanceAtAgents(_ side: PetState) {
@@ -619,7 +621,7 @@ final class PetController {
         case .mug: props = [.mug]
         case .headband: props = [.mug, .headband]
         }
-        props.formUnion(.strain(PetBrain.strain(agents + codexAgents)))
+        props.formUnion(.strain(PetBrain.strain(agents + codexAgents), reduceMotion: reduceMotion))
         props.formUnion(layoutProps)
         let now = Date()
         if NightDesk.isLate(at: now) {
@@ -668,29 +670,29 @@ final class PetController {
     static let toolLinger: TimeInterval = 2.5
     private var toolClear: DispatchWorkItem?
 
-    /// The oldest wait for the user, or nil: after a minute the pet starts waving now and then.
+    /// One reminder per uninterrupted wait, even if the oldest pending request changes.
     func setWaitingSince(_ since: Date?) {
         guard since != waitingSince else { return }
         waitingSince = since
+        if since == nil { lastWave = nil }
         scheduleWave()
     }
 
-    /// `retry` is set after a wave that couldn't play (the pet was busy): try again a few seconds later.
     private func scheduleWave(retry: Bool = false) {
         waveTimer?.cancel()
         waveTimer = nil
-        guard let since = waitingSince else { return }
-        let due = retry ? Date().addingTimeInterval(5) : WaitNudge.next(since: since, lastWave: lastWave)
+        guard let since = waitingSince, !config.isHome, !config.isHidden, !reduceMotion,
+              let next = WaitNudge.next(since: since, lastWave: lastWave, repeating: config.repeatAlerts) else { return }
+        let due = retry ? Date().addingTimeInterval(5) : next
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                guard !self.config.isHome, !self.reduceMotion, [.alert, .question].contains(self.restingState),
-                      self.player.state == self.restingState, self.held == nil, !self.isCardOpen() else {
-                    // At home there is nothing to wave from: wait for the next interval instead of polling.
-                    self.config.isHome ? self.scheduleWave() : self.scheduleWave(retry: true)
+                guard let self, self.waitingSince == since else { return }
+                guard let wave = self.restingState.waitWave, self.player.state == self.restingState,
+                      self.player.heldCue == nil, !self.isCardOpen() else {
+                    self.scheduleWave(retry: true)
                     return
                 }
-                self.player.play(.wave)
+                self.player.play(wave)
                 self.render()
                 self.updateClock()
                 self.lastWave = Date()
@@ -828,8 +830,9 @@ final class PetController {
     /// After the somersault for a big task, sometimes a hookah break: once the flip has played, if the pet
     /// is idling on the desk by then and the setting allows it.
     func maybeHookahBreak() {
-        guard config.hookah, Int.random(in: 0..<Breaks.afterBigTaskShare) == 0 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + PetState.flip.totalDuration + 0.8) { [weak self] in
+        pendingBreak?.cancel()
+        guard player.state == .flip, config.hookah, Int.random(in: 0..<Breaks.afterBigTaskShare) == 0 else { return }
+        let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.config.hookah, !self.config.isHome, self.config.desktopReactions, !self.reduceMotion,
                       self.player.state == .idle, self.restingState == .idle, !self.isCardOpen() else { return }
@@ -838,6 +841,8 @@ final class PetController {
                 self.updateClock()
             }
         }
+        pendingBreak = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + PetState.flip.totalDuration + 0.8, execute: work)
     }
 
     /// A one-off about agents, limits or power: only on the desk, over a calm or working pet, not on top of
@@ -845,7 +850,7 @@ final class PetController {
     @discardableResult
     func moment(_ state: PetState) -> Bool {
         guard !config.isHome, player.state != .dragged,
-              [.idle, .working, .tired, .question].contains(restingState)
+              [.idle, .working, .tired].contains(restingState)
                 || Self.macRests.subtracting([.onAir]).contains(restingState)
                 || ActivityState.rests.contains(restingState),
               player.state == restingState else { return false }
@@ -864,7 +869,7 @@ final class PetController {
         nextFidget = Date().addingTimeInterval(Self.fidgetDelay())
         // Only a pet idling on the desk fidgets; never over another animation, at home or with Reduce Motion.
         guard !config.isHome, config.desktopReactions, player.state == .idle, restingState == .idle, !reduceMotion,
-              held == nil, glance == nil, !isCardOpen() else { return }
+              player.heldCue == nil, glance == nil, !isCardOpen() else { return }
         player.play(Breaks.fidget(hookahAllowed: config.hookah, roll: Int.random(in: 0..<1000),
                                   cloudRoll: Int.random(in: 0..<1000), lidMan: config.figure == Figure.lidman.rawValue))
         render()
@@ -995,6 +1000,7 @@ final class PetController {
 
     private func goHome(_ home: Home, dive: Bool) {
         config.isHome = true
+        scheduleWave()
         config.homeDisplay = home.display
         panel.level = .statusBar
         persist()
@@ -1013,6 +1019,7 @@ final class PetController {
     private func leaveHome(clearDoNotDisturb: Bool) {
         guard config.isHome else { return }
         config.isHome = false
+        scheduleWave()
         if clearDoNotDisturb { config.doNotDisturb = false }
         panel.level = .floating
         persist()
@@ -1099,7 +1106,7 @@ final class PetController {
         view.onMouseMove = { [weak self] x in self?.mouseMoved(x: x) }
         view.onClick = { [weak self] in
             guard let self else { return }
-            let visible = held?.state ?? player.state
+            let visible = player.heldCue?.state ?? player.state
             let cue = visible == .peekHold ? mood : visible
             switch PetClick(visible: cue, hasParcel: parcel != nil) {
             case .waiting:
@@ -1250,6 +1257,12 @@ final class PetController {
         !config.isHidden && panel.occlusionState.contains(.visible)
     }
 
+    private var animatedCubes: Bool {
+        guard !config.isHome, !reduceMotion else { return false }
+        return AgentStack.needsAnimation(agents, repeatAlerts: config.repeatAlerts)
+            || AgentStack.needsAnimation(codexAgents, repeatAlerts: config.repeatAlerts)
+    }
+
     private var animationRate: Double {
         config.animationPace.rate(for: player.state, reduceMotion: reduceMotion)
     }
@@ -1276,10 +1289,9 @@ final class PetController {
             }
             lastTick = now
         }
-        let animatedCubes = !(agents.isEmpty && codexAgents.isEmpty) && !config.isHome && !reduceMotion
         let untilFrame = player.timeToNextFrame / animationRate
         let delay = max(0.008, animatedCubes ? min(untilFrame, 0.1) : untilFrame)
-        guard delay.isFinite else { return }  // Settled reminder with no agent cubes.
+        guard delay.isFinite else { return }
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -1293,7 +1305,7 @@ final class PetController {
         let changed = player.advance(by: (now - lastTick) * animationRate)
         lastTick = now
         if changed { render() }
-        if !(agents.isEmpty && codexAgents.isEmpty), !config.isHome, !reduceMotion { renderAgents() }
+        if animatedCubes { renderAgents() }
         maybeFidget()
         maybeWorkMoment()
         updateClock(fromTick: true)
@@ -1301,7 +1313,7 @@ final class PetController {
 
     private func render() {
         // At home the top of the body is inside the hole, so a drained band would only show as a stray stripe.
-        let pose = held ?? (reduceMotion ? nil : player.settledCue)
+        let pose = player.heldCue ?? (reduceMotion ? nil : player.settledCue)
         let state = pose?.state ?? player.state
         let index = pose?.frame ?? (reduceMotion ? (MotionPolicy.stillFrame(for: state) ?? player.frame) : player.frame)
         let frame = sprites.frame(state, index, drain: config.isHome ? 0 : drain,
@@ -1314,7 +1326,8 @@ final class PetController {
         // At home the stack would sit in the menu bar; the menu-bar counter covers it there.
         // Reduce Motion: the cubes keep their colors but stop spinning and bouncing.
         let tick = reduceMotion ? 0 : Int(CACurrentMediaTime() * 10)
-        let canvas = AgentStack.canvas(for: config.isHome ? [] : agents, left: config.isHome ? [] : codexAgents, tick: tick)
+        let canvas = AgentStack.canvas(for: config.isHome ? [] : agents, left: config.isHome ? [] : codexAgents,
+                                       tick: tick, repeatAlerts: config.repeatAlerts && !reduceMotion)
         view.showAgents(canvas.opaquePixelCount > 0 ? canvas.makeImage() : nil, canvas: canvas)
     }
 

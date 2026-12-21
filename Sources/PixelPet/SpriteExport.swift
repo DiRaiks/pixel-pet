@@ -159,7 +159,7 @@ enum ReadmeExport {
             ("idle", [Clip(state: .idle)]),
             ("working", [Clip(state: .working, seconds: PetState.working.totalDuration + 0.05, cubes: work)]),
             ("claude-and-codex", [Clip(state: .working, seconds: 3, cubes: work, codex: codex)]),
-            ("alert", [Clip(state: .alert, seconds: 3, cubes: [.init(status: .waiting, subagents: 0)] + work.prefix(1))]),
+            ("alert", [Clip(state: .alert, seconds: 0.71 + PetState.alertWait.totalDuration, cubes: [.init(status: .waiting, subagents: 0)] + work.prefix(1))]),
             ("error", [Clip(state: .error, seconds: nil, cubes: [.init(status: .failed, subagents: 0)]), rest]),
             ("low-limit", [Clip(state: .lowLimit, seconds: 3.2, drain: 7)]),
             ("sleep", [Clip(state: .sleep)]),
@@ -175,8 +175,8 @@ enum ReadmeExport {
             ("home", [Clip(state: .burrowed, seconds: 2, menuBar: true), Clip(state: .peekHold, seconds: 2.5, menuBar: true)]),
             ("touch", [Clip(state: .idle, seconds: 0.6), Clip(state: .touchKey, seconds: 2.4), Clip(state: .touchDone),
                        Clip(state: .idle, seconds: 0.6)]),
-            ("question", [Clip(state: .question, seconds: 2.6)]),
-            ("meeting", [Clip(state: .meetingSoon, seconds: 2.0), Clip(state: .meetingNow, seconds: 1.44)]),
+            ("question", [Clip(state: .question, seconds: PetState.question.totalDuration + PetState.questionWait.totalDuration)]),
+            ("meeting", [Clip(state: .meetingSoon, seconds: 2.0), Clip(state: .meetingNow, seconds: 4.72)]),
             ("break", [Clip(state: .idle, seconds: 0.6), Clip(state: .yawn), Clip(state: .breakHint, seconds: 2.6)]),
             ("newspaper", [Clip(state: .idle, seconds: 0.6), Clip(state: .newspaperOpen),
                            Clip(state: .newspaper, seconds: PetState.newspaper.totalDuration)]),
@@ -302,16 +302,18 @@ enum ReadmeExport {
         write(strainLineup(scale: 3), to: directory.appendingPathComponent("work-strain.png"))
     }
 
-    /// Frames with their delays. Boundaries are the state's own frame ends, plus the agent stack's 10 Hz beat
-    /// when blocks are shown.
-    static func timeline(_ clip: Clip) -> [(tick: Int, delay: Double)] {
-        let durations = clip.state.durations
+    /// Sample the player's actual frame boundaries, including the quieter loop after a call rings.
+    /// The agent stack adds its own 10 Hz beat when blocks are shown.
+    static func timeline(_ clip: Clip, from startPlayer: PetPlayer) -> [(tick: Int, delay: Double)] {
+        var clock = startPlayer
         let length = clip.seconds ?? clip.state.totalDuration
         var cuts: Set<Double> = [length]
-        var t = 0.0, i = 0
+        var t = 0.0
         while t < length {
-            t += durations[i]
-            i = i + 1 < durations.count ? i + 1 : clip.state.loopStart
+            let delay = clock.timeToNextFrame
+            guard delay.isFinite else { break }
+            clock.advance(by: delay)
+            t += delay
             if t < length { cuts.insert((t * 1000).rounded() / 1000) }
         }
         if !clip.cubes.isEmpty || !clip.codex.isEmpty {
@@ -336,9 +338,9 @@ enum ReadmeExport {
     static func render(_ clips: [Clip], scale: Int) -> [(CGImage, Double)] {
         var player = PetPlayer(base: .idle)
         return clips.flatMap { clip in
-            // Resume the held reminder after a wave, just as on the desktop.
+            // Resume the quiet loop after a wave, just as on the desktop.
             if player.settledCue == nil || player.base != clip.state { player.play(clip.state) }
-            return timeline(clip).compactMap { step -> (CGImage, Double)? in
+            return timeline(clip, from: player).compactMap { step -> (CGImage, Double)? in
                 defer { player.advance(by: step.delay) }
                 let cue = player.settledCue
                 var body = SpriteFactory.frame(for: cue?.state ?? player.state, index: cue?.frame ?? player.frame,

@@ -11,6 +11,33 @@ import PetCore
         zip(values, values.dropFirst() + [values[0]]).filter { $0 != $1 }.count
     }
 
+    /// Look past each entrance. A running timer alone cannot prove that the sprite still changes.
+    @Test(arguments: Figure.allCases)
+    func everyLoopKeepsMovingAfterItsEntrance(figure: Figure) throws {
+        for state in PetState.allCases where state.loops {
+            var player = PetPlayer(base: state)
+            player.advance(by: state.totalDuration)
+            let loop = player.settledCue?.state ?? state
+            let frames = SpriteFactory.frames(for: loop, agentCubes: false, look: Look(figure: figure))
+            var previous = frames[player.settledCue?.frame ?? player.frame]
+            var held = 0.0
+            // Two passes include poses that straddle the loop boundary.
+            for _ in 0..<(2 * (loop.frameCount - loop.loopStart)) {
+                let delay = player.timeToNextFrame
+                try #require(delay.isFinite && delay > 0, "\(state)")
+                held += delay
+                player.advance(by: delay)
+                let current = frames[player.settledCue?.frame ?? player.frame]
+                if current != previous {
+                    #expect(held <= 3, "\(state) held the same pixels for \(held) seconds")
+                    previous = current
+                    held = 0
+                }
+            }
+            #expect(held < loop.totalDuration, "\(state) stayed still")
+        }
+    }
+
     private func topRow(_ f: PixelCanvas, _ color: RGBA) -> Int? {
         (0..<f.height).first { y in (0..<f.width).contains { f.pixel($0, y) == color } }
     }
@@ -60,7 +87,23 @@ import PetCore
         #expect(d[0] + d[1] >= 1.2)
     }
 
-    /// The offline slash stays; the tired battery blinks once a loop; the meeting clock ticks, not spins.
+    @Test func calmMeetingTicksOnceASecondAndBlinks() {
+        let clock = frames(.meetingSoon)
+        let delays = PetState.meetingSoon.durations
+        #expect(delays.reduce(0, +) == 4)
+        var elapsed = 0.0
+        var ticks = [Double]()
+        for i in clock.indices {
+            let next = clock[(i + 1) % clock.count]
+            elapsed += delays[i]
+            if clock[i].pixels.prefix(9 * 32) != next.pixels.prefix(9 * 32) { ticks.append(elapsed) }
+        }
+        #expect(ticks == [1, 2, 3, 4])
+        #expect(delays.contains(0.12))
+        #expect(changes(clock.map { $0.pixels.dropFirst(9 * 32) }) >= 4)
+    }
+
+    /// The offline slash stays and the tired battery blinks once a loop.
     @Test func statusIconsHoldStill() {
         #expect(frames(.offline).allSatisfy { $0.pixels.contains(Palette.rec) })
         #expect(changes(frames(.tired).map { $0.pixels.filter { $0 == Palette.batteryRed }.count }) <= 2)

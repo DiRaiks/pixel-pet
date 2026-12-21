@@ -4,12 +4,19 @@ public struct PetPlayer: Sendable {
     public private(set) var oneShot: PetState?
     public private(set) var frame = 0
     private var accumulator = 0.0
+    /// Reduce Motion can hold a single pose instead of playing a one-shot.
+    public private(set) var heldCue: MotionPolicy.Cue?
 
     /// A wave can temporarily cover a settled reminder without replaying its entrance.
     private var baseCue: MotionPolicy.Cue?
     public var settledCue: MotionPolicy.Cue? { oneShot == nil ? baseCue : nil }
     public var repeatAlerts = false {
-        didSet { if repeatAlerts { baseCue = nil } }
+        didSet {
+            if repeatAlerts, baseCue != nil {
+                baseCue = nil
+                if oneShot == nil { restart() }
+            }
+        }
     }
 
     /// Caps catch-up after the app was suspended so we don't spin through thousands of frames.
@@ -17,9 +24,15 @@ public struct PetPlayer: Sendable {
 
     public var state: PetState { oneShot ?? base }
 
+    /// Quiet loops keep time independently of the entrance that owns the click.
+    private var frameDuration: Double {
+        if let cue = settledCue { return cue.state.durations[cue.frame] }
+        return state.durations[frame]
+    }
+
     /// Time until the current frame ends, for scheduling exactly one wake-up per frame.
     public var timeToNextFrame: Double {
-        settledCue == nil ? max(0, state.durations[frame] - accumulator) : .infinity
+        max(0, frameDuration - accumulator)
     }
 
     public init(base: PetState) {
@@ -28,12 +41,37 @@ public struct PetPlayer: Sendable {
 
     public mutating func setBase(_ state: PetState) {
         guard state != base else { return }
+        // A reminder belongs only to its original wait. A new signal takes over from
+        // decorative motion and from a still pose held under Reduce Motion.
+        if state.needsAttention || oneShot == .wave || oneShot == .questionWave {
+            oneShot = nil
+            clearHold()
+        }
         base = state
         baseCue = nil
         if oneShot == nil { restart() }
     }
 
+    /// Background reactions must yield before choosing a moving or a held pose.
+    /// Dropping files is a direct interaction and still needs its acknowledgement.
+    @discardableResult
+    public mutating func react(_ shot: PetState, reduceMotion: Bool) -> Bool {
+        guard !base.needsAttention || shot == .swallow || shot == .shakeHead else { return false }
+        if reduceMotion, !MotionPolicy.allowsOneShot(shot) {
+            guard let cue = MotionPolicy.cue(for: shot) else { return false }
+            heldCue = cue
+        } else {
+            play(shot)
+        }
+        return true
+    }
+
+    public mutating func clearHold() {
+        heldCue = nil
+    }
+
     public mutating func play(_ state: PetState) {
+        clearHold()
         if state.loops {
             oneShot = nil
             base = state
@@ -47,16 +85,19 @@ public struct PetPlayer: Sendable {
     /// Returns true when the visible frame changed.
     @discardableResult
     public mutating func advance(by seconds: Double) -> Bool {
-        guard settledCue == nil else { return false }
         accumulator = min(accumulator + seconds, Self.maxCatchUp)
         var changed = false
-        while accumulator >= state.durations[frame] - 1e-9 {
-            accumulator -= state.durations[frame]
+        while accumulator >= frameDuration - 1e-9 {
+            accumulator = max(0, accumulator - frameDuration)
             changed = true
+            if let cue = settledCue {
+                baseCue = MotionPolicy.Cue(state: cue.state, frame: (cue.frame + 1) % cue.state.frameCount)
+                continue
+            }
             if !repeatAlerts, let cue = MotionPolicy.settle(state, after: frame) {
                 baseCue = cue
-                restart()
-                break
+                frame = 0
+                continue
             }
             if frame + 1 < state.frameCount {
                 frame += 1

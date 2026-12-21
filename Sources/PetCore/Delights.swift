@@ -58,13 +58,14 @@ public enum Holiday: Sendable, Equatable {
     }
 }
 
-/// While an agent waits on you for over a minute, the pet waves now and then.
+/// Wave once per uninterrupted wait, unless repeated reminders are enabled.
 public enum WaitNudge {
     public static let after: TimeInterval = 60
     public static let every: TimeInterval = 45
 
     /// When the next wave is due for a wait that started at `since`, given the last wave.
-    public static func next(since: Date, lastWave: Date?) -> Date {
+    public static func next(since: Date, lastWave: Date?, repeating: Bool) -> Date? {
+        guard repeating || lastWave == nil else { return nil }
         let first = since.addingTimeInterval(after)
         guard let lastWave, lastWave >= since else { return first }
         return max(first, lastWave.addingTimeInterval(every))

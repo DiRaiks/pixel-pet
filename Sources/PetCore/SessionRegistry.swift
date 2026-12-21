@@ -71,7 +71,17 @@ public struct AgentSession: Equatable, Sendable {
     }
 }
 
-public enum AgentReaction: Equatable, Sendable { case finished, finishedBig, failed, compacted }
+public enum AgentReaction: Equatable, Sendable {
+    case finished, finishedBig, failed, compacted
+
+    public var celebration: PetState? {
+        switch self {
+        case .finished: .celebrate
+        case .finishedBig: .flip
+        case .failed, .compacted: nil
+        }
+    }
+}
 
 /// Live Claude Code sessions, rebuilt purely from hook events.
 public struct SessionRegistry: Sendable {

@@ -244,22 +244,36 @@ extension SpriteFactory {
         }
     }
 
-    /// Being petted (the cursor rubbed back and forth over it): eyes shut happily, a slow sway, two hearts
-    /// floating up on either side.
-    static func purr(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
-        let sway = [0, -1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, 0]
+    /// The cube and the wire lean into a stroke. LM sways between two rising hearts.
+    static func purrPose(_ i: Int, _ look: Look) -> BodyStyle {
         var s = BodyStyle(look: look)
-        s.dx = sway[i]
-        if i % 3 == 1 { s.w = 17; s.h = 13 }
-        s.eyes = i == 0 || i == 13 ? .open : .happy
-        s.mouth = .smile
-        s.blush = i == 0 ? 2 : 3
-        c.body(s)
-        // Hearts rise beside the head with a row of air above the body (and above a hat), slower than a
-        // row a frame.
-        let start = 7 - min(BodyStyle(look: look).headroom, 4)
-        if (2...11).contains(i) { heart(22 + (i % 4 < 2 ? 0 : -1), start - (i - 2) * 2 / 3, faded: i >= 10, &c) }
-        if (5...13).contains(i) { heart(5 + (i % 4 < 2 ? 0 : 1), start - (i - 5) * 2 / 3, faded: i >= 12, &c) }
+        let sway = look.figure == .lidman
+            ? [0, -1, -2, -2, -2, -1, 0, 1, 2, 2, 2, 1, 0, 0][i]
+            : [0, 0, 1, 1, 2, 2, 2, 2, 2, 1, 1, 0, 0, 0][i]
+        if (1...12).contains(i) {
+            s.eyes = look.figure == .lidman ? .happy : .closed
+            s.mouth = .smile
+            s.blush = 3
+            switch look.figure {
+            case .cube:
+                s.dx = s.wideAccessory ? min(1, sway) : sway
+                if sway == 2 { s.h = 12; s.w = s.wideAccessory ? 16 : 18 }
+            case .lidman:
+                if s.freeTop { s.crystalX = sway / 2; s.crystalLift = abs(sway) }
+                s.h = abs(sway) == 2 ? 13 : 14
+                s.dx = sway / 2
+            case .clip:
+                if s.freeTop { s.lean = sway }
+                if sway == 2 { s.h = 12 }
+            }
+        }
+        return s
+    }
+
+    static func purr(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
+        c.body(purrPose(i, look))
+        if (2...11).contains(i) { heart(3, 3 - (i - 2) / 3, faded: i >= 10, &c) }
+        if look.figure == .lidman, (5...13).contains(i) { heart(24, 3 - (i - 5) / 3, faded: i >= 12, &c) }
     }
 
     static func heart(_ x: Int, _ y: Int, faded: Bool, _ c: inout PixelCanvas) {

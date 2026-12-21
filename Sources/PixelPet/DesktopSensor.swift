@@ -82,7 +82,7 @@ final class DesktopSensor {
     private func systemWoke() {
         let wasAsleep = pet.restingState == .sleep
         pet.checkUserIdle()
-        // Waking from sleep already hops; otherwise say hello after the Mac wakes.
+        // The pet handles its own stretch when asleep. Otherwise greet on system wake.
         if !wasAsleep, pet.config.desktopReactions { pet.greet() }
     }
 

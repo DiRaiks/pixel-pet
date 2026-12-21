@@ -1,7 +1,7 @@
 /// Every animation the pet can play, with a duration for each frame. Key poses are held and
 /// in-betweens are quick: anticipation and impact read better than with one even frame rate.
 public enum PetState: String, CaseIterable, Codable, Sendable {
-    case idle, hop, working, alert, celebrate, sleep, lowLimit, error, peek, dragged, drop, talk
+    case idle, hop, wake, working, alert, celebrate, sleep, lowLimit, error, peek, dragged, drop, talk
     /// Home (notch or burrow) states: hidden with glowing eyes, peeking out to stay, diving back in.
     case burrowed, peekHold, dive
     /// Fidgets and reactions: a yawn and stretch, shy when fussed over, cross when clicked too much,
@@ -79,7 +79,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         switch self {
         case .idle:
             Self.repeating(10, 140) + [70, 55, 70] + Self.repeating(4, 140) + [400] + Self.repeating(4, 170) + [140, 140]
-        case .hop: [110, 150, 110, 50, 40, 50, 120, 120, 50, 40, 110, 90, 80, 160]
+        case .hop, .wake: [110, 150, 110, 50, 40, 50, 120, 120, 50, 40, 110, 90, 80, 160]
         case .working: TypingScript.beats.map(\.ms)
         case .alert: [80, 80, 70, 60, 60, 70, 80, 120, 90, 90, 90, 90]
         case .celebrate: [140, 90, 60, 50, 50, 60, 90, 90, 60, 50, 50, 110, 90, 80, 160, 200]
@@ -196,7 +196,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
     /// One-shots play once and hand control back to the base state.
     public var loops: Bool {
         switch self {
-        case .hop, .celebrate, .peek, .drop, .dive, .yawn, .shy, .angry, .flip, .tumble, .drip, .melt,
+        case .hop, .wake, .celebrate, .peek, .drop, .dive, .yawn, .shy, .angry, .flip, .tumble, .drip, .melt,
              .wave, .questionWave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
              .darkMode, .lightMode,
              .workSip, .workStretch, .workThink, .workRush, .glanceLeft, .glanceRight, .touchDone,

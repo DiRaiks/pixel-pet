@@ -30,7 +30,7 @@ public enum MotionPolicy {
     /// One-shots that are pure movement are skipped altogether.
     public static func allowsOneShot(_ state: PetState) -> Bool {
         switch state {
-        case .hop, .celebrate, .drop, .dive, .peek, .flip, .tumble, .drip, .melt, .yawn, .shy, .angry,
+        case .hop, .wake, .celebrate, .drop, .dive, .peek, .flip, .tumble, .drip, .melt, .yawn, .shy, .angry,
              .wave, .questionWave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
              .darkMode, .lightMode,
              .workSip, .workStretch, .workThink, .workRush, .glanceLeft, .glanceRight, .touchDone,

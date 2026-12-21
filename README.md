@@ -28,14 +28,14 @@
 
 <p align="center">
   <img src="docs/images/lm.png" width="120" alt="LM, a round drop under a diamond, typing and hopping"><br>
-  You can pick <b>LM</b> instead of the cube. Where the cube rolls, LM catches a drop or melts into a puddle:<br>
+  The cube nods as it types. <b>LM</b> lifts his diamond, then follows it into the air when a task finishes.<br>While idle, LM sometimes catches a drop or melts into a puddle.<br>
   <img src="docs/images/lm-drip.png" width="120" alt="LM catches a drop on his diamond">
   <img src="docs/images/lm-melt.png" width="120" alt="LM melts into a puddle and gathers back up">
 </p>
 
 <p align="center">
   <img src="docs/images/clip.png" width="120" alt="The paperclip, a bent wire with two round eyes, typing and hopping"><br>
-  Or the <b>paperclip</b>: a bent wire with two round eyes. It comes in all the colors:<br>
+  The <b>paperclip</b> looks to the side before it leans, then springs upright to celebrate. It comes in all eight colors.<br>
   <img src="docs/images/clip-looks.png" width="600" alt="The paperclip in lavender, mint, peach, graphite, sky, sakura, vanilla and night">
 </p>
 
@@ -217,7 +217,7 @@ The states are in priority order: a higher one wins.
 | <img src="docs/images/newspaper.png" width="80" alt=""> | **News**: reads a newspaper | The weekly recap is ready. Click to open it (see [Weekly recap](#weekly-recap)) |
 | <img src="docs/images/idle.png" width="80" alt=""> | **Idle**: breathes, blinks, looks around | Nothing is happening |
 | <img src="docs/images/tired.png" width="80" alt=""> | **Tired**: droopy, a red battery | Idle on a MacBook with 20% battery or less, not plugged in |
-| <img src="docs/images/sleep.png" width="80" alt=""> | **Sleep**: nightcap and a bubble | Idle, and you have been away longer than the sleep setting |
+| <img src="docs/images/wake.png" width="80" alt="The cube wakes up and stretches"> | **Sleep** and a stretch on waking | Idle, and you have been away longer than the sleep setting |
 
 Two things come before all of these: a YubiKey waiting for a touch, and a file held over the cube. A call that is about to start comes right after Question.
 
@@ -225,7 +225,7 @@ The cube also plays short one-time animations:
 
 | <img src="docs/images/celebrate.png" width="80" alt=""> | <img src="docs/images/flip.png" width="80" alt=""> | <img src="docs/images/hop.png" width="80" alt=""> | <img src="docs/images/dragged.png" width="80" alt=""> |
 |:---:|:---:|:---:|:---:|
-| A turn with 20 s+ of work finished | A task of 10 min+ finished | You clicked it, or came back | Dragged, then dropped |
+| A turn with 20 s+ of work finished | A task of 10 min+ finished | You clicked it | Dragged, then dropped |
 | <img src="docs/images/yawn.png" width="80" alt=""> | <img src="docs/images/tumble.png" width="80" alt=""> | <img src="docs/images/shy.png" width="80" alt=""> | <img src="docs/images/angry.png" width="80" alt=""> |
 | Idle: a yawn | Idle: a roll (LM: a drop or a puddle) | Cursor rests on it for 2 s | 5 clicks in 3 s |
 | <img src="docs/images/refill.png" width="80" alt=""> | <img src="docs/images/spawn.png" width="80" alt=""> | <img src="docs/images/compact.png" width="80" alt=""> | <img src="docs/images/thrown.png" width="80" alt=""> |
@@ -396,7 +396,7 @@ It reads these while the setting is on. It shows them only when no agent works a
 1. Three teal blocks spin next to the cube, and it types on its keyboard. The menu bar shows `3`.
 2. One agent asks to run a command it has no permission for. Its block turns amber, the cube bounces with a "!", and a card next to it shows the command. You click Allow without leaving your browser.
 3. Twelve minutes later, the longest task finishes. Its block flashes green, and the cube does a somersault.
-4. You go to lunch. With nothing running, the cube falls asleep in its nightcap. When you come back, it wakes with a hop.
+4. You go to lunch. With nothing running, the cube falls asleep in its nightcap. When you come back, it stretches. If a task starts or needs your attention, the cube shows that right away.
 
 **Busy day, no distractions.** Press ⌃⌥P. The cube goes into the notch and stays there. Only an error brings it out. Press ⌃⌥P again: it stays home, but peeks out for alerts again. To bring it back to the desk, drag it out or use "Let out on the desk" in the menu.
 

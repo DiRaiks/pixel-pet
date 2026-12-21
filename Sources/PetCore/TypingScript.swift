@@ -18,8 +18,7 @@ public enum TypingScript {
 
     public static let keyCount = 7
 
-    /// Whether the body dips on beat `i`: every other key of a burst, and its first and last key, so the
-    /// typing keeps its rhythm at half the bobbing of a dip on every key.
+    /// Beats that can shake the desk at peak strain. Ordinary nods use only the burst accents.
     public static func dips(_ i: Int) -> Bool { dipping.contains(i) }
 
     private static let dipping: Set<Int> = {

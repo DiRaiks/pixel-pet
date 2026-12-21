@@ -102,6 +102,8 @@ public struct Look: Equatable, Hashable, Sendable {
     public var accessory: Accessory
     public var figure: Figure
     public var extras: LookExtras = []
+    /// Suppress body sway while keeping eyes and keystrokes readable.
+    public var reduceMotion = false
     /// LM always wears his own colors; neither he nor the paperclip wears an accessory (his diamond and its
     /// top loop take the top). The paperclip takes the color setting like the cube.
     public init(skin: Skin = .lavender, accessory: Accessory = .none, figure: Figure = .cube) {

@@ -8,6 +8,8 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **Usage limits.** Slight differences in the reset time could leave an old percentage on the card even after a refresh. Both periods now accept updated usage for the same window.
 
 ### Changed
+- **Character animations.** The cube gives a small nod as it types and bounces on landing. LM follows his diamond, and the paperclip bends and springs back. Each reacts differently to petting. Sparks and hearts stay clear of both agent columns.
+- **Waking up.** The pet stretches when it wakes into idle. Starting work or asking for attention interrupts the stretch. Clicking still makes the pet hop.
 - **Overlapping tasks.** When several agents finish together, the cube completes one jump. Each finished agent still gets its own green block.
 - **Returning to the cube.** The cube skips gestures that happened while hidden, covered or asleep. When dimmed over a fullscreen app it keeps typing and showing important signals. Repeated alerts still work when enabled.
 - **Call reminders.** After two bounces the clock keeps ticking. The cube blinks and glances up at it occasionally. A task finishing near the start of a call leaves the reminder visible and clickable, including at home.

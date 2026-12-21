@@ -163,6 +163,7 @@ enum ReadmeExport {
             ("error", [Clip(state: .error, seconds: nil, cubes: [.init(status: .failed, subagents: 0)]), rest]),
             ("low-limit", [Clip(state: .lowLimit, seconds: 3.2, drain: 7)]),
             ("sleep", [Clip(state: .sleep)]),
+            ("wake", [Clip(state: .sleep, seconds: 1.8), Clip(state: .wake), rest]),
             ("celebrate", [Clip(state: .celebrate), rest]),
             ("flip", [Clip(state: .flip), rest]),
             ("hop", [Clip(state: .hop), rest]),

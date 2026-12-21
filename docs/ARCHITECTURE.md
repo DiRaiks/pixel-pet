@@ -315,7 +315,7 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
   - `SpriteLibrary` renders all base frames for the current `Look` once (a few hundred KB).
   - Variants made on demand (limit drain rows, gaze direction) go into a bounded cache.
   - The window scale is a whole number (×2 to ×6), with nearest-neighbor filtering.
-- **Style.** Shading is hue-shifted: two shade steps, a rim light, a colored outline, blush, and breathing through the highlight.
+- **Style.** Shading is hue-shifted: two shade steps, a rim light, a colored outline, blush, and a moving highlight on the cube. LM lifts his diamond, while the paperclip bends from a fixed foot. Rigid headgear and Reduce Motion suppress these two gestures.
   - **Skins:** lavender, mint, peach, graphite (`mono`), sky, sakura, vanilla and night (dark body, light outline and face), plus the red `error` skin. New skins avoid the agent colors (teal, amber, red), so the pet never looks like a block's state.
   - **Accessories:** glasses, sunglasses, headphones, cap, beanie, crown, bow, flower, propeller hat, scarf, mustache. Head accessories (`isOnHead`) hide the work headband.
   - **Figures:** the cube, LM and the paperclip.
@@ -345,19 +345,19 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
 - **Agent stack.** `AgentStack` draws the 3×3 blocks on a separate 32×32 overlay: Claude Code at x 27–29 to the right of the body, Codex mirrored at x 2–4 on the left. Each block has its subagent dot on the outer side. Waiting blocks stay still unless repeats are enabled. Only visible moving blocks need the 10 Hz timer. Poses the pet holds while agents run stay clear of both columns (a test checks the left one). At home the stack is hidden, and the menu-bar counter replaces it.
 - **Reduce Motion.** `MotionPolicy` has three lists:
   - `stillFrame`: looping states that hold one frame, for example alert, error, dragged, low limit, the key touch, question, exhausted, the call, the Mac's resting states, the newspaper, the break hint, listening and the activity rests.
-  - `allowsOneShot`: one-shots that are mostly movement are skipped (hop, celebrate, drop, dive, peek, flip, tumble, drip, melt, yawn, shy, angry, wave, launch, purr, sneeze, the Mac's one-shots, work moments and glances, spawn and recall, compact, throws, hookah, and others).
+  - `allowsOneShot`: one-shots that are mostly movement are skipped (hop, wake, celebrate, drop, dive, peek, flip, tumble, drip, melt, yawn, shy, angry, wave, launch, purr, sneeze, the Mac's one-shots, work moments and glances, spawn and recall, compact, throws, hookah, and others).
   - `cue`: some skipped one-shots show one held frame for 1.5 s instead, so the event still registers (for example celebrate, peek, shy, angry, refill, plug-in, dizzy, the USB, display and layout one-offs).
 
 ### States
 
-`PetState` has 89 cases. The full list, with frame durations, is in `Sources/PetCore/PetState.swift`; `loops` says which ones loop.
+`Sources/PetCore/PetState.swift` lists all 92 states, their frame durations and which ones loop.
 
 | Kind | States |
 |---|---|
-| Looping (moods) | `idle`, `working`, `alert`, `question`, `lowLimit`, `exhausted`, `error`, `sleep`, `tired` |
+| Looping (moods) | `idle`, `working`, `alert`, `alertWait`, `question`, `questionWait`, `lowLimit`, `exhausted`, `error`, `sleep`, `tired` |
 | Looping (home and helpers) | `burrowed`, `peekHold`, `dragged`, `talk`, `catchOpen`, `listening`, `listenQuiet` |
 | Looping (rests over idle or work) | `music`, `onAir`, `overheated`, `lowPower`, `offline`, `typingAlong`, `gamepad`, `popcorn`, `coding`, `touchKey`, `touchKeyHome`, `meetingSoon`, `meetingNow`, `newspaper`, `breakHint`, `updateWait`, `updateUnpack` |
-| One-shots (pet) | `hop`, `celebrate`, `drop`, `peek`, `dive`, `yawn`, `shy`, `angry`, `flip`, `tumble`, `drip`, `melt`, `wave`, `questionWave`, `launch`, `purr`, `sneeze`, `thrown`, `dizzy`, `splatLeft`, `splatRight`, `hookah`, `hookahCloud` |
+| One-shots (pet) | `hop`, `wake`, `celebrate`, `drop`, `peek`, `dive`, `yawn`, `shy`, `angry`, `flip`, `tumble`, `drip`, `melt`, `wave`, `questionWave`, `launch`, `purr`, `sneeze`, `thrown`, `dizzy`, `splatLeft`, `splatRight`, `hookah`, `hookahCloud` |
 | One-shots (agents and work) | `workSip`, `workStretch`, `workThink`, `workRush`, `glanceLeft`, `glanceRight`, `refill`, `spawn`, `recall`, `spawnDesk`, `recallDesk`, `compact`, `touchDone` |
 | One-shots (the Mac and the user) | `headphonesOn`, `headphonesOff`, `batteryFull`, `screenshot`, `darkMode`, `lightMode`, `plugIn`, `appLaunched`, `appQuit`, `usbIn`, `usbOut`, `newDisplay`, `layoutSwitch` |
 | One-shots (cards and features) | `newspaperOpen`, `swallow`, `shakeHead`, `listenIn`, `listenOut`, `updateArrive`, `updateDone` |
@@ -401,7 +401,7 @@ How the pet moves between the desk and home:
   - Every third night (`NightDesk.light`, picked from the evening's date, so it never changes in the middle of a night) a candle replaces the lamp. On holidays the pumpkin or fir stands in that spot instead.
   - The candle burns down in four steps (`candleMelt`, carried in `WorkProps.candle(melted:)`). It flickers through the frames; it is drawn in `overlays`, so its glow tints the body without adding pixels.
   - The desk is redrawn every hour through the night (`nextRedraw`).
-- **Away and back.** Sleep uses the live idle time. The pet hops when the user returns, and greets after the Mac wakes.
+- **Away and back.** Sleep uses the live idle time. Only a return from sleep to quiet idle plays the 1.28 s stretch (`wake`). A new base state interrupts it. Clicks and a Mac wake while the pet was already awake keep the usual `hop`.
 
 `PetController` adds the personality layer:
 
@@ -437,7 +437,7 @@ How the pet moves between the desk and home:
 - **Shy** after the cursor rests on the pet for 2 s, at most once a minute.
 - **Hookah breaks** (`Breaks`). When the setting allows it, about one idle fidget in four is a hookah. A big finished task (the somersault) is followed by one about a third of the time, if the pet is idle on the desk by then. About one in four ends in a big cloud (`hookahCloud`) instead of rings. The hookah stands in columns 20–26, clear of the Claude blocks.
 - **Angry** after 5 clicks within 3 s. The status card still opens. Clicks at home do not count.
-- **Typing loop.** `working` plays `TypingScript`: about 12 s of bursts (4–13 keys) at a varied pace, sometimes a key held longer, and varied pauses (a look up at the screen, a blink, a short stop). It is generated from a fixed seed, so it does not feel like a loop but stays deterministic. It has no smile; smiles come with moments and finishes.
+- **Typing loop.** `working` plays `TypingScript`: about 12 s of bursts (4–13 keys) at a varied pace, sometimes a key held longer, and varied pauses (a look up at the screen, a blink, a short stop). It is generated from a fixed seed, so it does not feel like a loop but stays deterministic. The cube and LM nod at the edges of a burst. The paperclip bends gently. The diamond and wire follow elapsed time in the same script. Each keystroke still lights its key.
 - **Work moments** (sip, stretch, think, rush) play every 45–120 s while the pet types at the desk, never the same one twice in a row (`WorkMoments`). The fidget gates apply, and they play only over the plain typing loop.
 - **Glances** at the agent blocks. When an agent on one side finishes, fails, starts waiting or working, or joins others (`WorkMoments.noticeable`), the pet looks left (Codex) or right (Claude), at most once every 8 s. These do not count: the first blocks at launch, catch-up batches, the green flash fading, and sessions being dropped. A moment that plays at the keyboard stops when the typing stops (talking, an alert, Reduce Motion).
 - **Desk props** grow with the work session (`WorkSession`, `WorkStage`): the time the pet spends typing, across turns and agents.

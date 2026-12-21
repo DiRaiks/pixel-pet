@@ -8,7 +8,9 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **Usage limits.** Slight differences in the reset time could leave an old percentage on the card even after a refresh. Both periods now accept updated usage for the same window.
 
 ### Changed
-- **Call reminders.** After two bounces the clock keeps ticking. The cube blinks and glances up at it occasionally.
+- **Overlapping tasks.** When several agents finish together, the cube completes one jump. Each finished agent still gets its own green block.
+- **Returning to the cube.** The cube skips gestures that happened while hidden, covered or asleep. When dimmed over a fullscreen app it keeps typing and showing important signals. Repeated alerts still work when enabled.
+- **Call reminders.** After two bounces the clock keeps ticking. The cube blinks and glances up at it occasionally. A task finishing near the start of a call leaves the reminder visible and clickable, including at home.
 - **Waiting for you.** A question, a permission request, a fresh error or a hardware key prompt stays visible when another agent finishes. Its block still turns green. The pet blinks, glances up at the sign and waves once after a minute. The sign stays visible until you answer. Turn on repeated alerts in Behavior to keep the previous rhythm.
 - **Reduce Motion.** Busy desks keep typing without the sideways shake. A held smile gives way to a new request.
 - **Session card.** The oldest request gets the quick action. Switch both providers between 5 hours and 7 days, with reset times and a warning for either period.

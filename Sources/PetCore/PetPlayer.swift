@@ -56,12 +56,33 @@ public struct PetPlayer: Sendable {
     /// Dropping files is a direct interaction and still needs its acknowledgement.
     @discardableResult
     public mutating func react(_ shot: PetState, reduceMotion: Bool) -> Bool {
-        guard !base.needsAttention || shot == .swallow || shot == .shakeHead else { return false }
+        guard !base.needsAttention || shot == .swallow || shot == .shakeHead
+            || (base == .meetingNow && shot == .touchDone) else { return false }
+        // Keep the first finish intact, including a reduced-motion smile or a peek at home.
+        // Returning false also prevents a later finish from scheduling another break.
+        if shot == .celebrate || shot == .flip {
+            if oneShot == .celebrate || oneShot == .flip || heldCue?.state == .celebrate { return false }
+        }
+        if shot == .peek, oneShot == .peek || heldCue?.state == .peekHold { return false }
         if reduceMotion, !MotionPolicy.allowsOneShot(shot) {
             guard let cue = MotionPolicy.cue(for: shot) else { return false }
             heldCue = cue
         } else {
             play(shot)
+        }
+        return true
+    }
+
+    /// Drop an obsolete gesture without replaying the entrance of the underlying signal.
+    @discardableResult
+    public mutating func discardIfNeeded(in visibility: ReactionVisibility) -> Bool {
+        guard let shot = heldCue?.state ?? oneShot, !visibility.allows(shot, repeatAlerts: repeatAlerts) else {
+            return false
+        }
+        clearHold()
+        if oneShot != nil {
+            oneShot = nil
+            restart()
         }
         return true
     }

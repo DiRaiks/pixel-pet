@@ -76,3 +76,22 @@ public enum MotionPolicy {
     }
 }
 
+/// The window can be fully visible, dimmed over a fullscreen app, or completely out of sight.
+/// This policy applies only to gestures. Status loops and notification preferences are independent.
+public enum ReactionVisibility: Sendable {
+    case visible, dimmed, hidden
+
+    public func allows(_ shot: PetState, repeatAlerts: Bool = false) -> Bool {
+        switch self {
+        case .visible: true
+        case .hidden: false
+        case .dimmed:
+            switch shot {
+            case .wave, .questionWave: repeatAlerts
+            case .touchDone, .swallow, .shakeHead, .listenIn, .listenOut,
+                 .hop, .purr, .angry, .drop, .dive, .thrown, .splatLeft, .splatRight: true
+            default: false
+            }
+        }
+    }
+}

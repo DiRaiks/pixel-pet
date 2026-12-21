@@ -96,6 +96,7 @@ final class PetController {
     private var glance: Gaze?
     private var glanceGeneration = 0
     private var dimmed = false
+    private var screensAsleep = false
     /// The pet moved, changed screens, went home or out, or was hidden: desktop reactions re-check.
     var onPlacementChange: (() -> Void)?
     /// System Settings → Accessibility → Display → Reduce motion.
@@ -165,7 +166,7 @@ final class PetController {
             center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.updateClock()
+                    self.visibilityChanged()
                     if self.panel.occlusionState.contains(.visible) { self.settleHome() }
                 }
             },
@@ -202,11 +203,22 @@ final class PetController {
         observers.append(NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleNightCheck() }
         })
-        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
-            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.settleHomeSoon() }
+        // A sleeping display can leave the window marked visible.
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let asleep = note.name == NSWorkspace.screensDidSleepNotification
+                MainActor.assumeIsolated {
+                    self?.screensAsleep = asleep
+                    self?.visibilityChanged()
+                    if !asleep { self?.settleHomeSoon() }
+                }
             })
         }
+        observers.append(workspace.addObserver(
+            forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.settleHomeSoon() }
+        })
         observers.append(DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
         ) { [weak self] _ in
@@ -222,9 +234,8 @@ final class PetController {
 
     func setHidden(_ hidden: Bool) {
         config.isHidden = hidden
-        scheduleWave()
         hidden ? panel.orderOut(nil) : panel.orderFrontRegardless()
-        updateClock()
+        visibilityChanged()
         persist()
         onPlacementChange?()
     }
@@ -251,6 +262,7 @@ final class PetController {
         applyRest()
         if player.repeatAlerts != config.repeatAlerts {
             player.repeatAlerts = config.repeatAlerts
+            player.discardIfNeeded(in: reactionVisibility)
             scheduleWave()
             renderAgents()
             render()
@@ -299,9 +311,11 @@ final class PetController {
     /// Returns whether something was shown.
     @discardableResult
     func react(_ oneShot: PetState) -> Bool {
-        guard player.state != .dragged else { return false }
+        guard player.state != .dragged, reactionVisibility.allows(oneShot, repeatAlerts: config.repeatAlerts) else {
+            return false
+        }
         if oneShot == .celebrate || oneShot == .flip {
-            guard !mood.needsAttention, listening == nil, !catching else { return false }
+            guard !mood.needsAttention, meetingPhase != .now, listening == nil, !catching else { return false }
         }
         let shown = config.isHome ? PetBrain.homeReaction(to: oneShot, doNotDisturb: config.doNotDisturb) : oneShot
         guard let shown, !(config.isHome && (player.state == .peekHold || player.state == .dive)) else { return false }
@@ -369,7 +383,7 @@ final class PetController {
     func checkUserIdle() {
         let wasAsleep = restingState == .sleep
         applyRest()
-        if wasAsleep, restingState != .sleep { react(.hop) }
+        if wasAsleep, restingState != .sleep { greet() }
     }
 
     /// Eyes follow the cursor when it's near (nil: far away, the pet keeps its own glances).
@@ -384,7 +398,8 @@ final class PetController {
     /// Returns false when there's nothing to look at (straight ahead or at home).
     @discardableResult
     func glance(at point: PetPoint, for duration: TimeInterval = 1.5) -> Bool {
-        guard !config.isHome, let gaze = Gaze.toward(point, from: center, radius: .infinity),
+        guard !config.isHome, reactionVisibility == .visible,
+              let gaze = Gaze.toward(point, from: center, radius: .infinity),
               gaze != Gaze(x: 0, y: 0) else { return false }
         glanceGeneration += 1
         let generation = glanceGeneration
@@ -403,6 +418,8 @@ final class PetController {
     func setDimmed(_ on: Bool) {
         guard on != dimmed else { return }
         dimmed = on
+        applyRest()
+        visibilityChanged()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.25
             panel.animator().alphaValue = on ? 0.3 : 1
@@ -412,7 +429,9 @@ final class PetController {
     var center: PetPoint { PetPoint(x: panel.frame.midX, y: panel.frame.midY) }
     var screenFrame: NSRect? { panel.screen?.frame }
 
-    func greet() { react(.hop) }
+    func greet() {
+        if !dimmed { react(.hop) }
+    }
 
     /// Reactions off (or pet hidden/home): forget where the cursor was and undo dimming.
     func resetDesktopReactions() {
@@ -527,7 +546,7 @@ final class PetController {
         case .welcomeBack:
             // The mug may have been up when the Mac went to sleep.
             applyRest()
-            if isOnScreen, !config.isHome { react(.hop) }
+            if !config.isHome { greet() }
         case nil: break
         }
     }
@@ -582,7 +601,8 @@ final class PetController {
 
     /// Only while typing on the desk, never over another moment, and not too often.
     private var canHaveWorkMoment: Bool {
-        !config.isHome && config.desktopReactions && player.state == .working && restingState == .working
+        !config.isHome && config.desktopReactions && reactionVisibility == .visible
+            && player.state == .working && restingState == .working
             && !reduceMotion && player.heldCue == nil && !isCardOpen()
     }
 
@@ -678,15 +698,19 @@ final class PetController {
         scheduleWave()
     }
 
+    private var canWave: Bool {
+        !config.isHome && !reduceMotion && reactionVisibility.allows(.wave, repeatAlerts: config.repeatAlerts)
+    }
+
     private func scheduleWave(retry: Bool = false) {
         waveTimer?.cancel()
         waveTimer = nil
-        guard let since = waitingSince, !config.isHome, !config.isHidden, !reduceMotion,
+        guard let since = waitingSince, canWave,
               let next = WaitNudge.next(since: since, lastWave: lastWave, repeating: config.repeatAlerts) else { return }
         let due = retry ? Date().addingTimeInterval(5) : next
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.waitingSince == since else { return }
+                guard let self, self.waitingSince == since, self.canWave else { return }
                 guard let wave = self.restingState.waitWave, self.player.state == self.restingState,
                       self.player.heldCue == nil, !self.isCardOpen() else {
                     self.scheduleWave(retry: true)
@@ -834,7 +858,8 @@ final class PetController {
         guard player.state == .flip, config.hookah, Int.random(in: 0..<Breaks.afterBigTaskShare) == 0 else { return }
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.config.hookah, !self.config.isHome, self.config.desktopReactions, !self.reduceMotion,
+                guard let self, self.reactionVisibility == .visible, self.config.hookah, !self.config.isHome,
+                      self.config.desktopReactions, !self.reduceMotion,
                       self.player.state == .idle, self.restingState == .idle, !self.isCardOpen() else { return }
                 self.player.play(Breaks.hookah(cloudRoll: Int.random(in: 0..<1000)))
                 self.render()
@@ -868,7 +893,8 @@ final class PetController {
         guard Date() >= nextFidget else { return }
         nextFidget = Date().addingTimeInterval(Self.fidgetDelay())
         // Only a pet idling on the desk fidgets; never over another animation, at home or with Reduce Motion.
-        guard !config.isHome, config.desktopReactions, player.state == .idle, restingState == .idle, !reduceMotion,
+        guard reactionVisibility == .visible, !config.isHome, config.desktopReactions,
+              player.state == .idle, restingState == .idle, !reduceMotion,
               player.heldCue == nil, glance == nil, !isCardOpen() else { return }
         player.play(Breaks.fidget(hookahAllowed: config.hookah, roll: Int.random(in: 0..<1000),
                                   cloudRoll: Int.random(in: 0..<1000), lidMan: config.figure == Figure.lidman.rawValue))
@@ -1040,7 +1066,7 @@ final class PetController {
         // A short delay so passing the cursor over the menu bar doesn't trigger it.
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.player.state == .burrowed, !self.reduceMotion else { return }
+                guard let self, self.reactionVisibility == .visible, self.player.state == .burrowed, !self.reduceMotion else { return }
                 self.player.play(.peek)
                 self.render()
                 self.updateClock()
@@ -1107,7 +1133,9 @@ final class PetController {
         view.onClick = { [weak self] in
             guard let self else { return }
             let visible = player.heldCue?.state ?? player.state
-            let cue = visible == .peekHold ? mood : visible
+            // At home the same peek stands for either an agent signal or an imminent call.
+            let homeCue: PetState = meetingPhase == .now && !mood.needsAttention ? .meetingNow : mood
+            let cue = visible == .peekHold ? homeCue : visible
             switch PetClick(visible: cue, hasParcel: parcel != nil) {
             case .waiting:
                 onTap?(true)
@@ -1257,6 +1285,26 @@ final class PetController {
         !config.isHidden && panel.occlusionState.contains(.visible)
     }
 
+    private var reactionVisibility: ReactionVisibility {
+        guard !screensAsleep, isOnScreen else { return .hidden }
+        return dimmed ? .dimmed : .visible
+    }
+
+    /// The base and agent blocks stay current while covered. Never queue a greeting or a finish
+    /// for the next time the window appears. Only a still-open request may re-arm its reminder.
+    private func visibilityChanged() {
+        let visibility = reactionVisibility
+        let previousGaze = currentGaze
+        if visibility != .visible {
+            pendingBreak?.cancel()
+            pendingBreak = nil
+            glance = nil
+        }
+        if player.discardIfNeeded(in: visibility) || currentGaze != previousGaze { render() }
+        scheduleWave()
+        updateClock()
+    }
+
     private var animatedCubes: Bool {
         guard !config.isHome, !reduceMotion else { return false }
         return AgentStack.needsAnimation(agents, repeatAlerts: config.repeatAlerts)
@@ -1276,7 +1324,7 @@ final class PetController {
         let wasRunning = timer != nil
         timer?.invalidate()
         timer = nil
-        guard isOnScreen, !frozen else { return }
+        guard reactionVisibility != .hidden, !frozen else { return }
         let now = CACurrentMediaTime()
         if !fromTick {
             if wasRunning {

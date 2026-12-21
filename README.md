@@ -65,7 +65,7 @@
 </tr>
 <tr>
 <td align="center"><img src="docs/images/flip.png" width="120" alt="Somersault with confetti"></td>
-<td><b>Celebrates finished work.</b> It jumps when a turn with 20 seconds or more of work ends. After a task of 10 minutes or more, it does a somersault with confetti.</td>
+<td><b>Celebrates finished work.</b> It jumps when a turn with 20 seconds or more of work ends. After a task of 10 minutes or more, it does a somersault with confetti. If several tasks finish during the same jump, each block turns green without restarting the jump.</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/images/low-limit.png" width="120" alt="Pale and sweating with the body drained"></td>
@@ -243,6 +243,8 @@ The cube also plays short one-time animations:
 
 ### At the keyboard
 
+When the cube is hidden, covered or the screen is asleep, it skips missed gestures. When it dims over a fullscreen app, it keeps typing and showing requests, call reminders and the YubiKey prompt. It skips celebrations and typing breaks. If you enabled repeated alerts, the cube still waves while dimmed.
+
 Agents can work for hours, so the typing is not regular. It comes in bursts of different length and speed, with pauses to look up at the screen. Every 45–120 seconds the cube does a short action. When an agent block changes (one finishes, fails or appears), the cube looks at that side.
 
 A bubble above its head shows what the latest Claude Code agent is doing: running a command, searching, reading or editing. The bubble goes away between tools. Codex and MCP tools show no bubble.
@@ -286,7 +288,7 @@ Under Settings → Notifications, choose a break every 45, 60 (default) or 90 mi
 
 ### Calls
 
-Turn on "Remind about calls" and the cube reads your Mac's calendars. 5 minutes before a meeting with a call link, it puts on a headset and an alarm clock ticks next to it. In the last minute, the clock rings and the cube bounces twice. Then it blinks and glances up at the ticking clock. The status panel shows the next call. Click the cube to dismiss the reminder for that call. The setting is off by default. macOS asks for calendar access when you turn it on.
+Turn on "Remind about calls" and the cube reads your Mac's calendars. 5 minutes before a meeting with a call link, it puts on a headset and an alarm clock ticks next to it. In the last minute, the clock rings and the cube bounces twice. Then it blinks and glances up at the ticking clock. From one minute before the call to one minute after it starts, finished tasks leave the reminder in place. A pending question or permission request takes priority. The status panel shows the next call. Click the cube to dismiss the reminder for that call. The setting is off by default. macOS asks for calendar access when you turn it on.
 
 ### Weekly recap
 

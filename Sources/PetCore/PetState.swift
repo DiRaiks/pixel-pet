@@ -189,7 +189,8 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
 
     /// Signals that take over immediately, including their at-home poses.
     public var needsAttention: Bool {
-        waitWave != nil || self == .error || self == .touchKey || self == .touchKeyHome || self == .peekHold
+        waitWave != nil || self == .error || self == .touchKey || self == .touchKeyHome
+            || self == .peekHold || self == .meetingNow
     }
 
     /// One-shots play once and hand control back to the base state.

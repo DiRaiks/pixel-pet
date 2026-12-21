@@ -17,6 +17,14 @@ struct BodyStyle {
     var brow: Brow?
     /// Highlight drifts down a pixel on the in-breath: breathing without moving the outline.
     var highlightShift = 0
+    /// Local motion relative to the body. The clip's foot stays planted.
+    var crystalLift = 0, crystalX = 0, lean = 0
+
+    /// A rigid headpiece leaves no room for the crystal or wire to move independently.
+    var freeTop: Bool { extras.isEmpty && !headband }
+
+    /// Keep the tips of the brim and ear cups inside the agent columns even in a squash.
+    var wideAccessory: Bool { extras.contains(.headphones) || accessory == .cap || accessory == .headphones }
     var nightcap = false
     /// Red sweatband with its knot on the right, for long work.
     var headband = false
@@ -321,11 +329,12 @@ extension PixelCanvas {
             let px = Double(x) + 0.5, py = Double(y) + 0.5, d = abs(px - mid)
             return d <= kw && py >= apex + d * slope && py <= kBottom(d)
         }
+        let shift = min(s.crystalLift, max(0, headroom + Int(apex.rounded(.down))))
         for y in Int(apex.rounded(.down))...0 {
             for x in 0..<w where inKite(x, y) {
                 let edge = !inKite(x - 1, y) || !inKite(x + 1, y) || !inKite(x, y - 1) || !inKite(x, y + 1)
                 let color = edge ? k.outline : (Double(x) + 0.5 < mid ? Palette.crystalLight : Palette.crystalDark)
-                set(m + x, m + y, color)
+                set(m + x + s.crystalX, m + y - shift, color)
             }
         }
         let cx = m + w / 2 + s.lookX

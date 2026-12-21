@@ -48,9 +48,13 @@ extension PixelCanvas {
     mutating func drawClip(_ s: BodyStyle, at m: Int, face: Bool, headroom: Int) {
         let k = s.skin, rise = Self.clipRise(h: s.h, headroom: headroom)
         let path = Self.clipPath(x0: Double(m), top: Double(m), w: s.w, h: s.h, rise: rise)
+        let margin = abs(s.lean)
         for y in (m - rise - 1)...(m + s.h) {
-            for x in (m - 1)...(m + s.w) {
-                let (distance, nx, ny) = WireSegment.nearest(path, Double(x) + 0.5, Double(y) + 0.5)
+            // Ease the wire from the planted foot to the leaning top bend.
+            let fraction = max(0.0, min(1.0, Double(m + s.h - 2 - y) / Double(s.h + rise - 6)))
+            let offset = Double(s.lean) * fraction * fraction * (3 - 2 * fraction)
+            for x in (m - 1 - margin)...(m + s.w + margin) {
+                let (distance, nx, ny) = WireSegment.nearest(path, Double(x) + 0.5 - offset, Double(y) + 0.5)
                 guard distance <= 1 else { continue }
                 let lit = -nx - ny > 0
                 // The limit drains from the top down, through the loop too (-1: nothing drained).
@@ -95,7 +99,7 @@ extension PixelCanvas {
     mutating func clipFace(_ s: BodyStyle, cx: Int, top: Int, headroom: Int) {
         let k = s.skin
         let (eyeTop, mouthY) = Self.clipFaceRows(h: s.h, top: top, headroom: headroom)
-        let ecx = cx + s.lookX / 2
+        let ecx = cx + s.lookX / 2 + s.lean
         let dx = s.lookX.signum(), dy = s.lookY.signum()
         for (side, ex) in [(-1, ecx - 6), (1, ecx)] {
             clipEye(ex, eyeTop, s.eyes, dx: dx, dy: dy, side: side, k)
@@ -109,7 +113,7 @@ extension PixelCanvas {
             fill(ecx - 6, eyeTop + 7, s.blush, 1, k.blush)
             fill(ecx + 6 - s.blush, eyeTop + 7, s.blush, 1, k.blush)
         }
-        mouth(ecx, mouthY, s.mouth, k)
+        mouth(ecx - s.lean / 2, mouthY, s.mouth, k)
     }
 
     /// One eye (`side` -1 left, 1 right): a 6×7 ring with cut corners and a white inside; lids are the skin's

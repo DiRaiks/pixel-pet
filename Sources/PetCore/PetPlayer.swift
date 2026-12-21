@@ -43,7 +43,7 @@ public struct PetPlayer: Sendable {
         guard state != base else { return }
         // A reminder belongs only to its original wait. A new signal takes over from
         // decorative motion and from a still pose held under Reduce Motion.
-        if state.needsAttention || oneShot == .wave || oneShot == .questionWave {
+        if state.needsAttention || oneShot == .wake || oneShot == .wave || oneShot == .questionWave {
             oneShot = nil
             clearHold()
         }

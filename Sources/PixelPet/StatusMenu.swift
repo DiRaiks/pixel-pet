@@ -57,7 +57,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     private static var stateTitles: [PetState: String] {
         [
-            .idle: L("Idle", "Покой"), .hop: L("Hop", "Прыжок"), .working: L("Agents working", "Агенты работают"),
+            .idle: L("Idle", "Покой"), .hop: L("Hop", "Прыжок"), .wake: L("Waking up", "Пробуждение"),
+            .working: L("Agents working", "Агенты работают"),
             .alert: L("Agent is waiting for input", "Агент ждёт ввода"),
             .celebrate: L("Task done", "Задача готова"), .sleep: L("Sleep", "Сон"), .lowLimit: L("Low limit", "Лимит на исходе"),
             .error: L("Error", "Ошибка"),

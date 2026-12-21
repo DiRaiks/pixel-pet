@@ -129,12 +129,12 @@ final class PetController {
         config = store.load()
         player.repeatAlerts = config.repeatAlerts
         breakClock = BreakClock(minutes: config.breakMinutes)
-        sprites.setLook(Self.look(from: config))
         let side = Self.spriteSize * Double(config.scale)
         panel = PetPanel(size: NSSize(width: side, height: side))
         view = PetView(frame: NSRect(x: 0, y: 0, width: side, height: side))
         view.scale = CGFloat(config.scale)
         panel.contentView = view
+        sprites.setLook(currentLook())
         wireInput()
     }
 
@@ -177,6 +177,7 @@ final class PetController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                self.sprites.setLook(self.currentLook())
                 self.scheduleWave()
                 if self.reduceMotion, let shot = self.player.oneShot, !MotionPolicy.allowsOneShot(shot) {
                     self.player.play(self.restingState)
@@ -379,11 +380,11 @@ final class PetController {
 
     // MARK: Desktop reactions
 
-    /// Re-decides sleep from the current idle time; greets with a hop when the user comes back.
+    /// Stretch only on a return to quiet idle. A new task or request gets its own entrance.
     func checkUserIdle() {
         let wasAsleep = restingState == .sleep
         applyRest()
-        if wasAsleep, restingState != .sleep { greet() }
+        if wasAsleep, restingState == .idle, player.state == .idle, player.heldCue == nil { react(.wake) }
     }
 
     /// Eyes follow the cursor when it's near (nil: far away, the pet keeps its own glances).
@@ -934,7 +935,11 @@ final class PetController {
         return look
     }
 
-    private func currentLook() -> Look { Self.look(from: config, headphones: headphonesWorn) }
+    private func currentLook() -> Look {
+        var look = Self.look(from: config, headphones: headphonesWorn)
+        look.reduceMotion = reduceMotion
+        return look
+    }
 
     /// With "New every day", the look changes at midnight; the party hat goes on at 17:00 on Fridays.
     private var dayChange: DispatchWorkItem?

@@ -37,9 +37,6 @@ public enum SpriteFactory {
     // [width, height, dy] keyframes: anticipation -> stretch -> airborne -> land squash -> settle.
     static let hop = [(16, 14, 0), (18, 13, 0), (18, 11, 0), (14, 16, -1), (14, 17, -4), (14, 16, -7), (14, 15, -8),
                       (14, 15, -8), (14, 16, -6), (14, 17, -3), (20, 10, 0), (18, 12, 0), (16, 15, 0), (16, 14, 0)]
-    static let jump = [(16, 14, 0), (18, 12, 0), (20, 10, 0), (14, 17, -3), (14, 17, -7), (14, 16, -10), (14, 15, -11),
-                       (14, 15, -11), (14, 16, -9), (14, 17, -5), (14, 16, -1), (20, 10, 0), (18, 12, 0), (16, 15, 0),
-                       (16, 14, 0), (16, 14, 0)]
 
     public static func images(for state: PetState) -> [CGImage] {
         frames(for: state).compactMap { $0.makeImage() }
@@ -50,6 +47,7 @@ public enum SpriteFactory {
         switch state {
         case .idle: idle(i, look, gaze, &c)
         case .hop: hopFrame(i, look, &c)
+        case .wake: wake(i, look, &c)
         case .working: working(i, cubes, look, props, &c)
         case .workSip: workSip(i, look, props, &c)
         case .workStretch: workStretch(i, look, props, &c)
@@ -144,16 +142,44 @@ public enum SpriteFactory {
         overlays(state, i, props, &c)
     }
 
-    /// Breathes with the highlight instead of the outline, blinks twice now and then, glances around.
+    /// Only the cube has a moving highlight. LM breathes through the crystal and the clip follows its eyes.
     static func idle(_ i: Int, _ look: Look, _ gaze: Gaze?, _ c: inout PixelCanvas) {
         var s = BodyStyle(look: look)
-        // Two slow breaths a loop rather than a flip every half second: idle is seen all day. Not during the
-        // glance around (18-21), where the eyes move next to the highlight.
-        s.highlightShift = (4...9).contains(i) || (13...16).contains(i) ? 1 : 0
         s.eyes = i == 10 || i == 12 ? .half : i == 11 ? .blink : .open
-        // Its own glance around (frames 18-21) gives way to whatever it's looking at.
-        s.lookX = gaze?.x ?? ((18...21).contains(i) ? -1 : 0)
-        s.lookY = gaze?.y ?? 0
+        switch look.figure {
+        case .cube:
+            s.highlightShift = (4...9).contains(i) || (13...16).contains(i) ? 1 : 0
+            s.lookX = (18...21).contains(i) ? -1 : 0
+        case .lidman:
+            if s.freeTop && !look.reduceMotion {
+                s.crystalLift = (4...7).contains(i) || (17...19).contains(i) ? 1 : 0
+            }
+            s.eyes = i == 12 || i == 15 ? .half : (13...14).contains(i) ? .closed : .open
+            if (18...19).contains(i) { s.lookY = -1 }
+        case .clip:
+            if s.freeTop && !look.reduceMotion && gaze == nil {
+                s.lean = (4...8).contains(i) ? -1 : (17...20).contains(i) ? 1 : 0
+            }
+            s.lookX = (3...6).contains(i) ? -1 : (16...18).contains(i) ? 1 : 0
+        }
+        if let gaze { s.lookX = gaze.x; s.lookY = gaze.y }
+        c.body(s)
+    }
+
+    /// Stretch on waking. Keep the click hop separate, even when both share a cadence.
+    static func wake(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
+        var s = BodyStyle(look: look)
+        s.eyes = i < 2 ? .closed : i < 4 ? .half : (8...11).contains(i) ? .happy : .open
+        s.mouth = i < 4 ? .tiny : i < 8 ? .yawn : i < 13 ? .smile : .flat
+        s.h = [13, 12, 12, 13, 14, 15, 16, 16, 15, 14, 13, 14, 14, 14][i]
+        switch look.figure {
+        case .cube:
+            s.w = s.h < 13 ? 18 : (s.h == 16 ? 14 : 16)
+        case .lidman:
+            if s.freeTop { s.crystalLift = [0, 0, 0, 1, 2, 3, 2, 2, 2, 1, 0, 0, 1, 0][i] }
+        case .clip:
+            if s.freeTop { s.lean = [-1, -2, -3, -4, -3, -1, 2, 3, 2, 0, -1, 1, 0, 0][i] }
+        }
         c.body(s)
     }
 
@@ -176,28 +202,36 @@ public enum SpriteFactory {
         var lit: [Int] = []
         switch beat {
         case .down(let key):
-            // The lit key shows every stroke; the body dips on every other one (and the first and last of a
-            // burst): a dip on every key bobbed the face six times a second for hours, none at all left
-            // only a blinking key to look at. With more agents more keys go down at once.
+            // The key carries every stroke. Only the ends of bursts need a body accent.
             lit = [9 + 2 * key]
             if strain >= 1 { lit.append(9 + 2 * ((key + 3) % 7)) }
             if strain >= 2 { lit.append(9 + 2 * ((key + 5) % 7)) }
-            if TypingScript.dips(i) {
-                s.h = 13
-                // At the top it shakes a pixel aside on the dips, never between them.
-                if strain >= 3 { s.dx = i % 2 == 0 ? 1 : -1 }
+            if TypingScript.isAccent(i), look.figure != .clip { s.h = 13 }
+            if strain >= 3, !look.reduceMotion, TypingScript.dips(i) {
+                s.dx = i % 2 == 0 ? 1 : -1
             }
         case .up, .hitch: break
         case .read: s.lookY = 0; s.eyes = .open
         case .blink: s.lookY = 0; s.eyes = strain >= 3 ? .squeeze : .blink
         }
-        if beat != .read, beat != .blink { s.eyes = .down }
+        let typing = beat != .read && beat != .blink
+        if typing { s.eyes = .down }
+        let elapsed = Int(TypingScript.starts[i])
+        if s.freeTop && !look.reduceMotion {
+            switch look.figure {
+            case .lidman where s.h == 14:
+                if beat == .read || (elapsed + 230) % 1560 < 620 { s.crystalLift = 1 }
+            case .clip where typing && strain < 3:
+                if (200...680).contains(elapsed % 840) { s.lean = (elapsed / 840).isMultiple(of: 2) ? -1 : 1 }
+            default: break
+            }
+        }
         // Out of breath from 4 agents on: a held wobble, not a mouth that moves every beat.
         s.mouth = strain >= 2 ? .wobble : .flat
         if strain >= 2 { s.blush = 3 }
         let b = c.body(s)
         // Beats run 50–650 ms, so steam and spinning blocks follow the clock (100 ms steps), not the beat.
-        let tick = Int(TypingScript.starts[i] / 100)
+        let tick = elapsed / 100
         let top = figureTop(c, b, s)
         desk(&c, props, lit: lit, steam: tick % 6 < 3 ? tick % 3 : 0)
         strainMarks(&c, b, s, top: top, strain: strain, tick: tick)
@@ -484,24 +518,45 @@ public enum SpriteFactory {
         if i % 4 < 2 { c.set(27, cy + 1, Palette.amberDark) }
     }
 
-    static func celebrate(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
-        let (w, h, dy) = jump[i]
+    /// One timeline for three gestures. Frame 12 is also the grounded smile under Reduce Motion.
+    static func celebrationPose(_ i: Int, _ look: Look) -> BodyStyle {
         var s = BodyStyle(look: look)
-        s.w = w; s.h = h; s.dy = dy
-        s.eyes = (3...12).contains(i) ? .happy : .open
         s.mouth = .smile
-        s.blush = i >= 11 ? 3 : 2
-        let b = c.body(s)
-        guard (5...14).contains(i) else { return }
-        let q = Double(i - 4)
-        let offsets = [(-q - 2, -q / 2), (q + 2, -q / 2), (-q, q / 3 - 6), (q, q / 3 - 6)]
-        // They follow the body up and down, flanking the head with a pixel of air to the outline: anchored to
-        // the canvas they landed on the face while it was in the air.
-        let clear = s.w / 2 + 3
-        for (k, (x, y)) in offsets.enumerated() {
-            let dx = max(abs(jsRound(x)), clear) * (x < 0 ? -1 : 1)
-            c.sparkle(b.cx + dx, max(1, b.y0 + 2 + jsRound(y)), k % 2 == 1 ? Palette.amber : Palette.teal, big: q < 6)
+        s.eyes = (2...12).contains(i) ? .happy : .open
+        s.blush = (2...13).contains(i) ? 3 : 2
+        switch look.figure {
+        case .cube:
+            // Compress on landing, then bounce back just two pixels.
+            s.h = [14, 12, 10, 15, 16, 15, 14, 14, 15, 16, 14, 10, 13, 15, 14, 14][i]
+            s.w = [16, 18, 20, 16, 14, 14, 16, 16, 16, 14, 16, 20, 18, 16, 16, 16][i]
+            s.dy = [0, 0, 0, -2, -6, -8, -9, -9, -7, -4, -1, 0, 0, -2, 0, 0][i]
+            if i == 11 { s.eyes = .squeeze }
+        case .lidman:
+            // The crystal leads the drop up and settles a beat later.
+            s.h = [14, 13, 12, 12, 14, 14, 14, 14, 14, 14, 14, 13, 12, 13, 14, 14][i]
+            s.w = [16, 18, 20, 18, 16, 16, 16, 16, 16, 16, 16, 16, 20, 18, 16, 16][i]
+            s.dy = [0, 0, 0, 0, -1, -2, -3, -3, -3, -2, -1, 0, 0, 0, 0, 0][i]
+            if s.freeTop {
+                s.crystalLift = [0, 0, 1, 3, 3, 2, 0, 0, 0, 1, 2, 3, 3, 1, 1, 0][i]
+                s.crystalX = (3...5).contains(i) ? -1 : (9...11).contains(i) ? 1 : 0
+            }
+        case .clip:
+            s.h = [14, 12, 11, 10, 12, 14, 15, 15, 14, 13, 12, 12, 13, 14, 14, 14][i]
+            s.dy = [0, 0, 0, 0, 0, -1, -2, -2, -1, 0, 0, 0, 0, 0, 0, 0][i]
+            if s.freeTop { s.lean = [0, -2, -3, -4, -3, 0, 3, 4, 3, 1, -1, -2, -1, 1, 0, 0][i] }
         }
+        if s.wideAccessory { s.w = min(18, s.w) }
+        return s
+    }
+
+    static func celebrate(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
+        c.body(celebrationPose(i, look))
+        guard (5...12).contains(i) else { return }
+        // Even a raised waiting block starts at row 7. Keep both sparks above that row.
+        let y = [5, 4, 4, 3, 3, 2, 2, 1][i - 5]
+        let right = look.accessory == .none && look.extras.isEmpty ? 26 : 28
+        c.sparkle(right, y, Palette.amber, big: i < 10)
+        c.sparkle(31 - right, min(5, y + 1), Palette.teal, big: i < 11)
     }
 
     /// Asleep in a nightcap, a bubble growing and popping at the nose.

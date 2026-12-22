@@ -45,6 +45,26 @@ struct BreakClockTests {
         #expect(c.update(now: at(121.5), userIdle: 2) == .show)
     }
 
+    @Test func wakeAlreadyGreetedBeforeClockNoticesReturn() {
+        var c = BreakClock(minutes: 45)
+        _ = work(&c, from: 0, to: 46)
+        #expect(c.update(now: at(52), userIdle: 330) == .hide)
+        c.noteWake()
+        #expect(c.update(now: at(52.5), userIdle: 1) == nil)
+        #expect(!c.showing)
+        _ = work(&c, from: 53, to: 99)
+        #expect(c.update(now: at(105), userIdle: 1) == .welcomeBack)
+    }
+
+    @Test func systemWakeStillClearsTheMugAndResetsTheClock() {
+        var c = BreakClock(minutes: 45)
+        _ = work(&c, from: 0, to: 46)
+        c.noteWake()
+        #expect(c.update(now: at(90), userIdle: 1) == .hide)
+        #expect(!c.showing)
+        #expect(work(&c, from: 90.5, to: 135) == [.show])
+    }
+
     @Test func comingBackFromAnEarnedBreakGetsAHop() {
         var c = BreakClock(minutes: 45)
         _ = work(&c, from: 0, to: 46)

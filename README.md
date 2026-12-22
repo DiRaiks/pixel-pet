@@ -245,7 +245,7 @@ The cube also plays short one-time animations:
 
 When the cube is hidden, covered or the screen is asleep, it skips missed gestures. When it dims over a fullscreen app, it keeps typing and showing requests, call reminders and the YubiKey prompt. It skips celebrations and typing breaks. If you enabled repeated alerts, the cube still waves while dimmed.
 
-Agents can work for hours, so the typing is not regular. It comes in bursts of different length and speed, with pauses to look up at the screen. Every 45–120 seconds the cube does a short action. When an agent block changes (one finishes, fails or appears), the cube looks at that side.
+When an agent starts work, the cube drops its idle gestures and starts typing in bursts. The first short pause comes after 45–120 seconds of typing. Later pauses come every 75–150 seconds. The cube reads a line while the desk has no mug and takes a sip once the mug is visible. After 30 minutes of work it takes a breath in place of a typing sprint. When an agent block changes (one finishes, fails or appears), the cube looks at that side.
 
 A bubble above its head shows what the latest Claude Code agent is doing: running a command, searching, reading or editing. The bubble goes away between tools. Codex and MCP tools show no bubble.
 
@@ -253,9 +253,9 @@ A bubble above its head shows what the latest Claude Code agent is doing: runnin
 |:---:|:---:|:---:|:---:|
 | A command (Bash) | Searching (Grep, Glob, WebSearch) | Reading (Read, WebFetch) | Editing (Edit, Write) |
 
-| <img src="docs/images/work-sip.png" width="80" alt=""> | <img src="docs/images/work-stretch.png" width="80" alt=""> | <img src="docs/images/work-think.png" width="80" alt=""> | <img src="docs/images/work-rush.png" width="80" alt=""> | <img src="docs/images/work-glance.png" width="80" alt=""> |
-|:---:|:---:|:---:|:---:|:---:|
-| A sip of coffee | A stretch | A pause to think, then an idea | A burst of fast typing | A look at a block that changed |
+| <img src="docs/images/work-read-line.png" width="80" alt=""> | <img src="docs/images/work-sip.png" width="80" alt=""> | <img src="docs/images/work-stretch.png" width="80" alt=""> | <img src="docs/images/work-think.png" width="80" alt=""> | <img src="docs/images/work-rush.png" width="80" alt=""> | <img src="docs/images/work-exhale.png" width="80" alt=""> | <img src="docs/images/work-glance.png" width="80" alt=""> |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Reading a line | A sip | A stretch | An idea | Fast typing | A deep breath | A glance at a block |
 
 The longer the agents work, the more items appear on the desk: a coffee mug after 10 minutes of work, a headband after 30. The time adds up across turns and agents. Pauses of up to 10 minutes (when you read an answer or write the next message) don't count, and don't clear the desk. A longer pause clears it.
 
@@ -275,11 +275,13 @@ The short actions and looks follow the "Desktop reactions" setting and Reduce Mo
 
 ### Breaks
 
-After an hour at the Mac without five minutes away, the cube yawns, stretches and holds up a steaming mug.
+After an hour at the Mac without five minutes away, the cube yawns, stretches and holds up a steaming mug. If an agent is still working, the keys keep lighting up under the reminder.
+
+<img src="docs/images/break-desk.png" width="100" alt="The mug stays visible while the cube types">
 
 - Click it for "later": the reminder comes back in 15 minutes.
 - If you do nothing, the mug goes away after 3 minutes and comes back 20 minutes later, until you take a break.
-- Five minutes away resets the count. When you come back from a break you needed, the cube hops.
+- Five minutes away resets the count and pauses idle gestures. When you return to an idle cube after a reminder, it stretches once if it slept, or hops if it stayed awake.
 - The mug doesn't show over an agent that needs you, an error, a fullscreen app or do-not-disturb.
 - The status panel shows "No break for N" when the reminder is close.
 - Any keyboard or mouse input counts as work (the same idle time the cube uses to fall asleep). The app doesn't look at what you do.

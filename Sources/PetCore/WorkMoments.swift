@@ -59,21 +59,26 @@ public struct WorkSession: Sendable {
     }
 }
 
-/// Small moments at the keyboard, so hours of typing don't look like one loop: now and then a sip, a
-/// stretch, a pause to think or a burst of fast typing; and a look over when an agent block changes.
+/// Short pauses depend on the desk. Changes in agent blocks get a separate glance.
 public enum WorkMoments {
     public static let pool: [PetState] = [.workSip, .workStretch, .workThink, .workRush]
-    /// Seconds between moments: often enough to notice over a long task, rare enough not to fuss.
-    public static let range: ClosedRange<TimeInterval> = 45...120
+    /// Short tasks still get their first pause. Leave more space between later ones.
+    public static let firstRange: ClosedRange<TimeInterval> = 45...120
+    public static let range: ClosedRange<TimeInterval> = 75...150
     /// A look over at the blocks at most this often.
     public static let glanceCooldown: TimeInterval = 8
 
-    public static func delay() -> TimeInterval { Double.random(in: range) }
+    public static func delay(first: Bool = false) -> TimeInterval { Double.random(in: first ? firstRange : range) }
 
     /// A moment other than the last one; `roll` is any random number.
-    public static func pick(after last: PetState?, roll: Int) -> PetState {
-        let choices = pool.filter { $0 != last }
-        return choices[abs(roll) % choices.count]
+    public static func pick(after last: PetState?, roll: Int, stage: WorkStage = .mug, mugVisible: Bool = true) -> PetState {
+        // A simplified ×2 desk can hide the mug even late in a session.
+        let choices = pool.map { moment -> PetState in
+            if moment == .workSip && (stage == .fresh || !mugVisible) { return .workReadLine }
+            if moment == .workRush && stage == .headband { return .workExhale }
+            return moment
+        }.filter { $0 != last }
+        return choices[abs(roll % choices.count)]
     }
 
     /// Worth a look: an agent on this side finished, failed, started waiting or working, or a new one joined
@@ -99,7 +104,8 @@ extension PetState {
     /// At the keyboard: typing and its moments. These show the desk props.
     public var isAtDesk: Bool {
         switch self {
-        case .working, .workSip, .workStretch, .workThink, .workRush, .glanceLeft, .glanceRight, .spawnDesk, .recallDesk: true
+        case .working, .workSip, .workReadLine, .workStretch, .workThink, .workRush, .workExhale,
+             .glanceLeft, .glanceRight, .spawnDesk, .recallDesk: true
         default: false
         }
     }

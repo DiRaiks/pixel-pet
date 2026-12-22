@@ -8,6 +8,8 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **Usage limits.** Slight differences in the reset time could leave an old percentage on the card even after a refresh. Both periods now accept updated usage for the same window.
 
 ### Changed
+- **Workday.** The pet starts typing as soon as work interrupts an idle gesture. It reads a line before the mug arrives and takes a breath after half an hour of work. Pauses during long tasks are further apart.
+- **Breaks.** The keyboard stays visible under the break reminder while an agent works. After five minutes away the pet skips idle gestures. Returning from sleep gets one stretch, even when the break timer also notices the return.
 - **Character animations.** The cube gives a small nod as it types and bounces on landing. LM follows his diamond, and the paperclip bends and springs back. Each reacts differently to petting. Sparks and hearts stay clear of both agent columns.
 - **Waking up.** The pet stretches when it wakes into idle. Starting work or asking for attention interrupts the stretch. Clicking still makes the pet hop.
 - **Overlapping tasks.** When several agents finish together, the cube completes one jump. Each finished agent still gets its own green block.

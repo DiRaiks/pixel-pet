@@ -111,8 +111,8 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
 - **Breaks.** `BreakClock` (PetCore) reads the system idle time every 30 s (`PetController.userIdleProvider`, the same source sleep uses).
   - Input within 5 minutes continues the stretch of work. 5 minutes idle ends it. A longer gap between two reads (the Mac was asleep) also ends it, whatever the idle time says after waking.
   - Past `breakMinutes`, the pet shows the mug for 3 minutes, then hides it for 20 (`repeatAfter`). `snooze` (a click) hides it for 15.
-  - A stretch that reached the reminder earns `welcomeBack` (a hop) when work starts again after the break.
-  - `PetController.resolvedRest` returns `breakHint` (after a `yawn` one-shot) over work and rest. It does not show over an error, an agent that waits, a call, do-not-disturb, a dimmed pet (fullscreen) or home.
+  - A stretch that reached the reminder earns `welcomeBack`. The first check to notice a return to idle plays `wake` after sleep or `hop` otherwise. If input or system wake got there first, `BreakClock.noteWake()` suppresses the extra greeting on the next clock check.
+  - `PetController.resolvedRest` chooses `breakHint` at rest or `breakDesk` while an agent works. Both show the same clickable mug after a yawn. The working version follows `TypingScript` without the extra desk props and holds a single frame under Reduce Motion. It does not show over an error, an agent that waits, a call, do-not-disturb, a dimmed pet (fullscreen) or home.
   - `workedNearReminder` feeds the status panel's "No break for" line. It shows in the last 15 minutes before the reminder and while the reminder is due.
 - **Weekly recap.**
   - `AgentStats` (PetCore) keeps sums per local day ("yyyy-MM-dd"): Claude and Codex active seconds, turns and steps per project folder; waits for the user (count and seconds); answers from the permission card; the 5-hour limit's peak and hits (a window counts once, by its reset time); and the day's longest turn.
@@ -350,15 +350,15 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
 
 ### States
 
-`Sources/PetCore/PetState.swift` lists all 92 states, their frame durations and which ones loop.
+`Sources/PetCore/PetState.swift` lists all 95 states, their frame durations and which ones loop.
 
 | Kind | States |
 |---|---|
 | Looping (moods) | `idle`, `working`, `alert`, `alertWait`, `question`, `questionWait`, `lowLimit`, `exhausted`, `error`, `sleep`, `tired` |
 | Looping (home and helpers) | `burrowed`, `peekHold`, `dragged`, `talk`, `catchOpen`, `listening`, `listenQuiet` |
-| Looping (rests over idle or work) | `music`, `onAir`, `overheated`, `lowPower`, `offline`, `typingAlong`, `gamepad`, `popcorn`, `coding`, `touchKey`, `touchKeyHome`, `meetingSoon`, `meetingNow`, `newspaper`, `breakHint`, `updateWait`, `updateUnpack` |
+| Looping (rests over idle or work) | `music`, `onAir`, `overheated`, `lowPower`, `offline`, `typingAlong`, `gamepad`, `popcorn`, `coding`, `touchKey`, `touchKeyHome`, `meetingSoon`, `meetingNow`, `newspaper`, `breakHint`, `breakDesk`, `updateWait`, `updateUnpack` |
 | One-shots (pet) | `hop`, `wake`, `celebrate`, `drop`, `peek`, `dive`, `yawn`, `shy`, `angry`, `flip`, `tumble`, `drip`, `melt`, `wave`, `questionWave`, `launch`, `purr`, `sneeze`, `thrown`, `dizzy`, `splatLeft`, `splatRight`, `hookah`, `hookahCloud` |
-| One-shots (agents and work) | `workSip`, `workStretch`, `workThink`, `workRush`, `glanceLeft`, `glanceRight`, `refill`, `spawn`, `recall`, `spawnDesk`, `recallDesk`, `compact`, `touchDone` |
+| One-shots (agents and work) | `workSip`, `workReadLine`, `workStretch`, `workThink`, `workRush`, `workExhale`, `glanceLeft`, `glanceRight`, `refill`, `spawn`, `recall`, `spawnDesk`, `recallDesk`, `compact`, `touchDone` |
 | One-shots (the Mac and the user) | `headphonesOn`, `headphonesOff`, `batteryFull`, `screenshot`, `darkMode`, `lightMode`, `plugIn`, `appLaunched`, `appQuit`, `usbIn`, `usbOut`, `newDisplay`, `layoutSwitch` |
 | One-shots (cards and features) | `newspaperOpen`, `swallow`, `shakeHead`, `listenIn`, `listenOut`, `updateArrive`, `updateDone` |
 
@@ -405,7 +405,7 @@ How the pet moves between the desk and home:
 
 `PetController` adds the personality layer:
 
-- **Fidgets.** Yawn, tumble and sneeze (about a sixth are sneezes). For LM, `drip` or `melt` (about half and half) replace tumble (`Breaks.fidget(lidMan:)`). They play every 90–240 s, only while idle on the desk, with reactions on, no card open and Reduce Motion off.
+- **Fidgets.** Yawn, tumble and sneeze (about a sixth are sneezes). For LM, `drip` or `melt` (about half and half) replace tumble (`Breaks.fidget(lidMan:)`). They play every 90–240 s, only while idle on the desk, with reactions on, no card open and Reduce Motion off. Five minutes without input suppresses them and post-finish hookah breaks. Starting work interrupts idle gestures but preserves feedback from clicks, petting and task completion.
 - **Tool bubble.** `ToolKind.current` takes the `currentTool` of the working Claude session heard from last. It maps built-in tools to an icon (run, search, read, edit). `PetController.workProps` adds it at the desk (`WorkProps.toolRun` and similar). It stays 2.5 s after a tool ends, so it does not blink between calls. Other tools, Codex and MCP show no bubble.
 - **Waving.** `AgentMonitor` passes the oldest pending request time to `PetController.setWaitingSince`. After one minute `WaitNudge` schedules a single wave per uninterrupted wait. Repeated alerts add a wave every 45 seconds. An open card defers it. Hiding or covering the pet, display sleep, going home and Reduce Motion suspend the timer. Dimming suspends the default wave. On return, only a pending wait can schedule a wave, with no backlog. `wave` keeps the permission mark and `questionWave` keeps the question mark. Both route clicks to the waiting session. Changing the underlying state ends the gesture immediately.
 - **Rocket.** `AgentEvent.parse` marks a successful `PostToolUse` of Bash whose command runs `git push` as `pushed`. `isGitPush` blanks quoted text first, so a commit message that mentions it does not count; `-n` / `--dry-run` do not count either. The command itself is not kept. `AgentMonitor` plays `launch` through `moment`, at most once a minute. A launch that could not play does not use up the minute.
@@ -438,7 +438,7 @@ How the pet moves between the desk and home:
 - **Hookah breaks** (`Breaks`). When the setting allows it, about one idle fidget in four is a hookah. A big finished task (the somersault) is followed by one about a third of the time, if the pet is idle on the desk by then. About one in four ends in a big cloud (`hookahCloud`) instead of rings. The hookah stands in columns 20–26, clear of the Claude blocks.
 - **Angry** after 5 clicks within 3 s. The status card still opens. Clicks at home do not count.
 - **Typing loop.** `working` plays `TypingScript`: about 12 s of bursts (4–13 keys) at a varied pace, sometimes a key held longer, and varied pauses (a look up at the screen, a blink, a short stop). It is generated from a fixed seed, so it does not feel like a loop but stays deterministic. The cube and LM nod at the edges of a burst. The paperclip bends gently. The diamond and wire follow elapsed time in the same script. Each keystroke still lights its key.
-- **Work moments** (sip, stretch, think, rush) play every 45–120 s while the pet types at the desk, never the same one twice in a row (`WorkMoments`). The fidget gates apply, and they play only over the plain typing loop.
+- **Work moments** play over plain typing after 45–120 s and every 75–150 s thereafter. `WorkMoments.pick` replaces a sip with reading a line when the mug is absent (including a simplified ×2 desk), and fast typing with a breath once work reaches the headband stage. It then excludes the previous gesture. Stretching and thinking remain available throughout.
 - **Glances** at the agent blocks. When an agent on one side finishes, fails, starts waiting or working, or joins others (`WorkMoments.noticeable`), the pet looks left (Codex) or right (Claude), at most once every 8 s. These do not count: the first blocks at launch, catch-up batches, the green flash fading, and sessions being dropped. A moment that plays at the keyboard stops when the typing stops (talking, an alert, Reduce Motion).
 - **Desk props** grow with the work session (`WorkSession`, `WorkStage`): the time the pet spends typing, across turns and agents.
   - Pauses of up to 10 minutes between turns are not counted and do not end the session. A longer break clears the desk.

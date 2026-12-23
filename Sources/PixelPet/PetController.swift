@@ -71,6 +71,9 @@ final class PetController {
     private(set) var parcel: Parcel?
     /// A click on the box: open the update card.
     var onOpenUpdate: (() -> Void)?
+    /// Set before start only when this launch follows an upgrade.
+    var onUpdateWelcome: (() -> Void)?
+    private var updateWelcome: UpdateWelcome?
     /// The weekly recap is in: reads the newspaper while calm, until clicked.
     private(set) var hasNews = false
     /// A click on the newspaper: open the recap.
@@ -228,6 +231,7 @@ final class PetController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.settleHomeSoon() }
         })
+        if onUpdateWelcome != nil { celebrateUpdate() }
     }
 
     // MARK: Commands (menu)
@@ -589,10 +593,28 @@ final class PetController {
         if arriving, restingState == .updateWait { react(.updateArrive) }
     }
 
-    /// The new version is running: the pet pops out of the box it came in.
-    func celebrateUpdate() {
-        guard !config.isHome else { return }
-        react(.updateDone)
+    /// orderFrontRegardless() can return before AppKit reports the panel as visible.
+    private func celebrateUpdate() {
+        updateWelcome = UpdateWelcome(now: CACurrentMediaTime())
+        resolveUpdateWelcome()
+        guard updateWelcome != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + UpdateWelcome.timeout) { [weak self] in
+            self?.resolveUpdateWelcome()
+        }
+    }
+
+    private func resolveUpdateWelcome() {
+        guard updateWelcome != nil else { return }
+        let eligible = !config.isHome && !config.isHidden && !screensAsleep && !dimmed
+            && !restingState.needsAttention && player.state != .dragged
+        let decision = updateWelcome?.resolve(reactionVisibility, eligible: eligible, now: CACurrentMediaTime())
+        guard let decision else { return }
+        updateWelcome = nil
+        if decision == .play { react(.updateDone) }
+        // Count from the actual start of the animation. Keep the card even when motion was skipped.
+        let showCard = onUpdateWelcome
+        onUpdateWelcome = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + PetState.updateDone.totalDuration + 0.3) { showCard?() }
     }
 
     /// The recap came in (unfolds the paper when it can be seen), or was read elsewhere (menu, setting off).
@@ -1360,6 +1382,7 @@ final class PetController {
         if player.discardIfNeeded(in: visibility) || (config.isHome ? homeGaze : currentGaze) != previousGaze { render() }
         scheduleWave()
         updateClock()
+        resolveUpdateWelcome()
     }
 
     private var animatedCubes: Bool {

@@ -28,9 +28,12 @@ jobs:
           swift --version
       - name: Build
         run: swift build
-      - name: Test
+      - name: Test core and sprites
         # The script retries the Swift Testing macro plugin hiccup seen with the Command Line Tools.
-        run: ./scripts/test.sh
+        # Keep sprite rendering off the runner while integration tests measure process and socket deadlines.
+        run: ./scripts/test.sh --skip PetIntegrationsTests
+      - name: Test integrations
+        run: ./scripts/test.sh --skip-build --filter PetIntegrationsTests
 
   bundle:
     name: Release bundle

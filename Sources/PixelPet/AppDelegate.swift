@@ -14,8 +14,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updates: UpdateCenter?
     /// The update card; kept here, the closures only hold it weakly.
     private var updateCard: UpdatePanel?
-    /// After a restart into a new version: the pop out of the box, run once the pet has started.
-    private var welcomeUpdate: (() -> Void)?
     private var stats: StatsKeeper?
     private var recapClock: Timer?
     private var hotKeys: [HotKey] = []
@@ -312,9 +310,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.agents = agents
         self.menu = menu
         pet.start()
-        // Just updated: the first thing on screen is the box the new version pops out of.
-        welcomeUpdate?()
-        welcomeUpdate = nil
         agents.start()
         let settingsModel = SettingsModel(pet: pet, hooks: hooks)
         self.settingsModel = settingsModel
@@ -475,11 +470,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak updates] in updates?.checkInBackground() }
         }
         if updates.welcome(after: pet.config.lastVersion) {
-            // Played by `welcomeUpdate` right after `pet.start()`: started any earlier, the pet's first
-            // resting state would replace it.
-            welcomeUpdate = { [weak pet] in
-                pet?.celebrateUpdate()
-                DispatchQueue.main.asyncAfter(deadline: .now() + PetState.updateDone.totalDuration + 0.3) { open() }
+            pet.onUpdateWelcome = { [weak updates] in
+                guard updates?.model.phase == .updated else { return }
+                open()
             }
         }
         if pet.config.lastVersion != updates.model.current {

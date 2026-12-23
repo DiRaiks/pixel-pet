@@ -5,6 +5,7 @@ The project was built in milestones. Each milestone was merged into `main` after
 ## Unreleased
 
 ### Fixed
+- **After updating.** The pet waits briefly for its desktop window to appear before jumping out of the box. A task finishing during the jump no longer cuts it short.
 - **Moving the pet.** Diving home, dropping onto the desk and landing after a throw keep active requests and call reminders visible and clickable. The tool bubble clears the fifth Codex block.
 - **Usage limits.** Slight differences in the reset time could leave an old percentage on the card even after a refresh. Both periods now accept updated usage for the same window.
 

@@ -16,9 +16,8 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
     /// use), running hot, low power, offline, battery full, a screenshot, dark and light mode.
     case headphonesOn, headphonesOff, music, onAir, overheated, lowPower, offline, batteryFull, screenshot,
          darkMode, lightMode
-    /// At the keyboard while agents work: a sip from the mug, a stretch, a pause to think, a burst of fast
-    /// typing, and a look over at the agent blocks on either side.
-    case workSip, workStretch, workThink, workRush, glanceLeft, glanceRight
+    /// At the keyboard while agents work. The available pauses follow the stage of the desk.
+    case workSip, workReadLine, workStretch, workThink, workRush, workExhale, glanceLeft, glanceRight
     /// A hardware key wants a touch (GPG signing): holds up a little YubiKey with its pad blinking, then
     /// a happy check mark once touched.
     case touchKey, touchDone
@@ -51,8 +50,8 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
     case meetingSoon, meetingNow
     /// The weekly recap is in: takes out a newspaper and opens it, then reads until clicked.
     case newspaperOpen, newspaper
-    /// Time for a break: a steaming mug in a bubble, after a yawn and a stretch.
-    case breakHint
+    /// A break reminder keeps the keyboard visible while an agent is working.
+    case breakHint, breakDesk
     /// A file dragged over the pet (mouth open, looking up at it), swallowed when dropped, or refused.
     case catchOpen, swallow, shakeHead
     /// Listening to the mic (press and hold, ⌃⌥L): perks up and holds a mic out to the side like an
@@ -80,7 +79,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         case .idle:
             Self.repeating(10, 140) + [70, 55, 70] + Self.repeating(4, 140) + [400] + Self.repeating(4, 170) + [140, 140]
         case .hop, .wake: [110, 150, 110, 50, 40, 50, 120, 120, 50, 40, 110, 90, 80, 160]
-        case .working: TypingScript.beats.map(\.ms)
+        case .working, .breakDesk: TypingScript.beats.map(\.ms)
         case .alert: [80, 80, 70, 60, 60, 70, 80, 120, 90, 90, 90, 90]
         case .celebrate: [140, 90, 60, 50, 50, 60, 90, 90, 60, 50, 50, 110, 90, 80, 160, 200]
         case .sleep: Self.repeating(8, 600) + [120, 400, 300, 300]
@@ -115,10 +114,10 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         case .screenshot: [300, 200, 60, 90, 120, 160, 300, 300, 200, 300]
         case .darkMode: [200, 160, 160, 160, 200, 200, 200, 300, 300, 300]
         case .lightMode: [200, 160, 160, 160, 200, 140, 120, 300, 300, 400]
-        case .workSip: [180, 90, 90, 250, 500, 250, 90, 120, 500, 200]
+        case .workSip, .workReadLine: [180, 90, 90, 250, 500, 250, 90, 120, 500, 200]
         case .workStretch: [150, 90, 90, 500, 300, 90, 100, 90, 250, 200]
         case .workThink: [200, 150, 300, 300, 400, 300, 300, 250, 150, 350, 150, 150]
-        case .workRush: Self.repeating(16, 50) + [250]
+        case .workRush, .workExhale: Self.repeating(16, 50) + [250]
         case .glanceLeft, .glanceRight: [80, 600, 100, 300, 90, 300, 80, 120]
         case .touchKey, .touchKeyHome: Self.repeating(8, 150)
         case .touchDone: [90, 90, 90, 120, 150, 250, 300, 300]
@@ -187,6 +186,14 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// Spontaneous gestures can yield to the desk. A click, a stroke and a finish keep their feedback.
+    var isIdleGesture: Bool {
+        switch self {
+        case .yawn, .tumble, .drip, .melt, .sneeze, .hookah, .hookahCloud: true
+        default: false
+        }
+    }
+
     /// Signals that take over immediately, including their at-home poses.
     public var needsAttention: Bool {
         waitWave != nil || self == .error || self == .touchKey || self == .touchKeyHome
@@ -199,7 +206,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         case .hop, .wake, .celebrate, .peek, .drop, .dive, .yawn, .shy, .angry, .flip, .tumble, .drip, .melt,
              .wave, .questionWave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
              .darkMode, .lightMode,
-             .workSip, .workStretch, .workThink, .workRush, .glanceLeft, .glanceRight, .touchDone,
+             .workSip, .workReadLine, .workStretch, .workThink, .workRush, .workExhale, .glanceLeft, .glanceRight, .touchDone,
              .refill, .spawn, .recall, .spawnDesk, .recallDesk, .compact, .plugIn, .thrown, .dizzy, .splatLeft, .splatRight, .hookah, .hookahCloud, .newspaperOpen,
              .swallow, .shakeHead, .listenIn, .listenOut, .updateArrive, .updateDone,
              .appLaunched, .appQuit, .usbIn, .usbOut, .newDisplay, .layoutSwitch: false

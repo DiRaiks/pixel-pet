@@ -33,8 +33,8 @@ final class PetController {
     private var waveTimer: DispatchWorkItem?
     /// Rare idle fidgets (yawn, a roll) at random intervals, so the idle loop doesn't feel canned.
     private var nextFidget = Date().addingTimeInterval(PetController.fidgetDelay())
-    /// The same at the keyboard while agents work: a sip, a stretch, a think, a burst of typing.
-    private var nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay())
+    /// The first pause arrives earlier than subsequent pauses in a stretch of typing.
+    private var nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay(first: true))
     private var lastWorkMoment: PetState?
     private var lastAgentGlance = Date.distantPast
     /// What piles up on the desk as work goes on.
@@ -360,7 +360,9 @@ final class PetController {
         // Time for a break: over work and rest, never over an agent that needs you, an error, a fullscreen
         // app or do-not-disturb.
         if breakClock.showing, !dimmed, !config.doNotDisturb, mood != .error, mood != .alert, mood != .question {
-            return .breakHint
+            // A low limit may also be shown while an agent is still working.
+            let busy = mood == .working || (mood == .lowLimit && (agents + codexAgents).contains { $0.status == .working })
+            return busy ? .breakDesk : .breakHint
         }
         // Unpacking an update the user asked for: over work and rest, not over an agent that needs them.
         if parcel == .unpacking, mood != .error, mood != .alert, mood != .question { return .updateUnpack }
@@ -380,11 +382,17 @@ final class PetController {
 
     // MARK: Desktop reactions
 
-    /// Stretch only on a return to quiet idle. A new task or request gets its own entrance.
-    func checkUserIdle() {
+    /// Input, system wake and the break timer can all notice the same return.
+    func checkUserIdle(systemWake: Bool = false) {
         let wasAsleep = restingState == .sleep
         applyRest()
-        if wasAsleep, restingState == .idle, player.state == .idle, player.heldCue == nil { react(.wake) }
+        guard (wasAsleep && restingState != .sleep) || (systemWake && config.desktopReactions) else { return }
+        breakClock.noteWake()
+        if config.isHome && !dimmed {
+            react(.hop) // The usual peek on system wake.
+        } else {
+            greet(wasAsleep: wasAsleep)
+        }
     }
 
     /// Eyes follow the cursor when it's near (nil: far away, the pet keeps its own glances).
@@ -430,8 +438,9 @@ final class PetController {
     var center: PetPoint { PetPoint(x: panel.frame.midX, y: panel.frame.midY) }
     var screenFrame: NSRect? { panel.screen?.frame }
 
-    func greet() {
-        if !dimmed { react(.hop) }
+    private func greet(wasAsleep: Bool) {
+        guard !dimmed, let shot = player.greeting(wasAsleep: wasAsleep) else { return }
+        react(shot)
     }
 
     /// Reactions off (or pet hidden/home): forget where the cursor was and undo dimming.
@@ -475,7 +484,7 @@ final class PetController {
         }
         guard player.state != .dragged else { return }
         // Typing starts: the first moment comes a while later, not right away.
-        if rest == .working { nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay()) }
+        if rest == .working { nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay(first: true)) }
         // A keyboard moment belongs to the typing; when that stops (talking, an alert, done) it stops too.
         if player.state.isAtDesk && player.state != .working {
             player.play(rest)
@@ -542,12 +551,13 @@ final class PetController {
         case .show:
             applyRest()
             // A yawn and a stretch first, when the mug actually shows.
-            if restingState == .breakHint { react(.yawn) }
+            if restingState == .breakHint || restingState == .breakDesk { react(.yawn) }
         case .hide: applyRest()
         case .welcomeBack:
-            // The mug may have been up when the Mac went to sleep.
+            // The clock noticed the return before the mouse or the idle timer.
+            let wasAsleep = restingState == .sleep
             applyRest()
-            if !config.isHome { greet() }
+            greet(wasAsleep: wasAsleep)
         case nil: break
         }
     }
@@ -622,13 +632,14 @@ final class PetController {
         guard Date() >= nextWorkMoment else { return }
         nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay())
         guard canHaveWorkMoment else { return }
-        let moment = WorkMoments.pick(after: lastWorkMoment, roll: Int.random(in: 0..<1000))
+        let moment = WorkMoments.pick(after: lastWorkMoment, roll: Int.random(in: 0..<1000),
+                                      stage: workStage, mugVisible: workProps.contains(.mug))
         lastWorkMoment = moment
         player.play(moment)
         render()
     }
 
-    /// Mug after a while, headband after long: set by the agent monitor from the longest running turn.
+    /// The agent monitor accumulates work across turns and short pauses.
     func setWorkStage(_ stage: WorkStage) {
         guard stage != workStage else { return }
         workStage = stage
@@ -861,7 +872,8 @@ final class PetController {
             MainActor.assumeIsolated {
                 guard let self, self.reactionVisibility == .visible, self.config.hookah, !self.config.isHome,
                       self.config.desktopReactions, !self.reduceMotion,
-                      self.player.state == .idle, self.restingState == .idle, !self.isCardOpen() else { return }
+                      self.player.state == .idle, self.restingState == .idle, !self.isCardOpen(),
+                      self.userIdleProvider() < BreakClock.breakAfter else { return }
                 self.player.play(Breaks.hookah(cloudRoll: Int.random(in: 0..<1000)))
                 self.render()
                 self.updateClock()
@@ -896,7 +908,7 @@ final class PetController {
         // Only a pet idling on the desk fidgets; never over another animation, at home or with Reduce Motion.
         guard reactionVisibility == .visible, !config.isHome, config.desktopReactions,
               player.state == .idle, restingState == .idle, !reduceMotion,
-              player.heldCue == nil, glance == nil, !isCardOpen() else { return }
+              player.heldCue == nil, glance == nil, !isCardOpen(), userIdleProvider() < BreakClock.breakAfter else { return }
         player.play(Breaks.fidget(hookahAllowed: config.hookah, roll: Int.random(in: 0..<1000),
                                   cloudRoll: Int.random(in: 0..<1000), lidMan: config.figure == Figure.lidman.rawValue))
         render()
@@ -1096,6 +1108,7 @@ final class PetController {
         let strain = PetBrain.strain(agents + codexAgents)
         agents = cubes
         codexAgents = codex
+        if mood == .lowLimit && breakClock.showing { applyRest() }
         if let side { glanceAtAgents(side) }
         // More or fewer agents at work: the pet at the desk works harder or eases off.
         if PetBrain.strain(cubes + codex) != strain, player.state.isAtDesk { render() }
@@ -1338,7 +1351,7 @@ final class PetController {
             } else {
                 // Resuming after being hidden or occluded: no instant catch-up fidget either.
                 nextFidget = Date().addingTimeInterval(Self.fidgetDelay())
-                nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay())
+                nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay(first: true))
             }
             lastTick = now
         }

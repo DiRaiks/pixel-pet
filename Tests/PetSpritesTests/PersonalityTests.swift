@@ -27,11 +27,12 @@ import Testing
             looks.append(look)
         }
         for look in looks {
-            for state in [PetState.celebrate, .purr, .wake] {
-                let frames = SpriteFactory.frames(for: state, agentCubes: false, look: look)
+            for state in [PetState.celebrate, .purr, .wake, .workReadLine, .workExhale, .breakHint, .breakDesk] {
+                let props: WorkProps = state == .workExhale ? [.mug, .headband] : []
+                let frames = SpriteFactory.frames(for: state, agentCubes: false, look: look, props: props)
                 let clashes = frames.indices.filter { i in Self.occupied.contains { frames[i].pixels[$0] != nil } }
                 #expect(clashes.isEmpty, "\(state) \(look.accessory) \(look.extras) frames \(clashes)")
-                guard state != .wake else { continue }
+                guard state == .celebrate || state == .purr else { continue }
                 for (i, frame) in frames.enumerated() {
                     var body = PixelCanvas()
                     body.body(state == .celebrate ? SpriteFactory.celebrationPose(i, look) : SpriteFactory.purrPose(i, look))
@@ -76,6 +77,19 @@ import Testing
         let up = work.indices.filter { TypingScript.beats[$0].beat == .up }
         let neutral = work[up[0]]
         #expect(up.allSatisfy { work[$0] == neutral })
+    }
+
+    @Test(arguments: Figure.allCases)
+    func breakKeepsTypingAndTheMug(figure: Figure) {
+        let look = Look(figure: figure)
+        let hint = SpriteFactory.frames(for: .breakHint, agentCubes: false, look: look)
+        let desk = SpriteFactory.frames(for: .breakDesk, agentCubes: false, look: look)
+        let work = SpriteFactory.frames(for: .working, agentCubes: false, look: look)
+        for (i, frame) in desk.enumerated() {
+            #expect(hint.contains { $0.pixels.prefix(22 * 32) == frame.pixels.prefix(22 * 32) })
+            #expect(frame.pixels[23 * 32 ..< 24 * 32] == work[i].pixels[23 * 32 ..< 24 * 32])
+        }
+        #expect(desk.contains { $0.pixels.prefix(22 * 32) == hint[9].pixels.prefix(22 * 32) })
     }
 
     @Test(arguments: Figure.allCases)

@@ -23,6 +23,8 @@ public struct BreakClock: Sendable {
     /// The stretch before this break reached the reminder: coming back earns a hop.
     var earnedBreak = false
     var away = false
+    private var returnHandled = false
+
     /// The previous look: a longer gap than a break (the Mac asleep, the lid shut) is a break, whatever the
     /// idle time says after waking.
     var lastLook: Date?
@@ -34,9 +36,16 @@ public struct BreakClock: Sendable {
     public var showing: Bool { hintSince != nil }
     var interval: TimeInterval { TimeInterval(minutes * 60) }
 
+    /// A mouse move or system wake can greet first. Consume that fact on the next clock check,
+    /// even if the break was too short to earn a greeting.
+    public mutating func noteWake() {
+        returnHandled = true
+    }
+
     /// Called every half minute or so; `userIdle` is the seconds since the last input. A gap between looks
     /// longer than a break (the Mac asleep) counts as one, even if the idle time is short after waking.
     public mutating func update(now: Date, userIdle: TimeInterval) -> Change? {
+        defer { returnHandled = false }
         let previous = lastLook
         lastLook = now
         let slept = previous.map { now.timeIntervalSince($0) >= Self.breakAfter } ?? false
@@ -52,7 +61,7 @@ public struct BreakClock: Sendable {
             if away, earnedBreak {
                 away = false
                 earnedBreak = false
-                return .welcomeBack
+                if !returnHandled { return .welcomeBack }
             }
             away = false
         }

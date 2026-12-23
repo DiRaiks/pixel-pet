@@ -50,6 +50,8 @@ public enum SpriteFactory {
         case .wake: wake(i, look, &c)
         case .working: working(i, cubes, look, props, &c)
         case .workSip: workSip(i, look, props, &c)
+        case .workReadLine: workReadLine(i, look, props, &c)
+        case .workExhale: workExhale(i, look, props, &c)
         case .workStretch: workStretch(i, look, props, &c)
         case .workThink: workThink(i, look, props, &c)
         case .workRush: workRush(i, look, props, &c)
@@ -75,6 +77,7 @@ public enum SpriteFactory {
         case .newDisplay: newDisplay(i, look, &c)
         case .layoutSwitch: layoutSwitch(i, look, props, &c)
         case .breakHint: breakHint(i, look, &c)
+        case .breakDesk: breakDesk(i, look, &c)
         case .catchOpen: catchOpen(i, look, &c)
         case .swallow: swallow(i, look, &c)
         case .shakeHead: shakeHead(i, look, &c)
@@ -347,8 +350,41 @@ public enum SpriteFactory {
         }
     }
 
-    /// A sip of coffee: stops typing, lifts the mug to the mouth, eyes closed, a contented sigh. Brings its own
-    /// mug when there isn't one on the desk yet.
+    /// Follow a line with the eyes, then drop back to the keys. The clip follows a beat later.
+    static func workReadLine(_ i: Int, _ look: Look, _ props: WorkProps, _ c: inout PixelCanvas) {
+        var s = deskBody(look, props)
+        s.lookX = [0, -1, -2, -2, 0, 2, 2, 1, 0, 0][i]
+        s.lookY = i == 0 || i >= 8 ? 1 : 0
+        s.eyes = i == 1 || i == 7 ? .half : (i == 0 || i >= 8 ? .down : .open)
+        s.mouth = (5...7).contains(i) ? .smile : .flat
+        switch look.figure {
+        case .cube: if (3...5).contains(i) { s.h = 15 }
+        case .lidman: if s.freeTop && (2...5).contains(i) { s.crystalLift = 1 }
+        case .clip: if s.freeTop { s.lean = (3...4).contains(i) ? -1 : (5...6).contains(i) ? 1 : 0 }
+        }
+        c.body(s)
+        desk(&c, props, lit: i == 8 ? [11] : i == 9 ? [17] : [])
+    }
+
+    /// A quiet breath after long work. The keyboard and mug stay still as the body settles.
+    static func workExhale(_ i: Int, _ look: Look, _ props: WorkProps, _ c: inout PixelCanvas) {
+        var s = deskBody(look, props)
+        s.h = [14, 14, 15, 15, 16, 16, 16, 16, 15, 14, 13, 13, 13, 14, 14, 14, 14][i]
+        if look.figure == .cube { s.w = (4...7).contains(i) ? 15 : (10...12).contains(i) ? 17 : 16 }
+        if look.figure == .lidman && s.freeTop && (4...9).contains(i) { s.crystalLift = 1 }
+        switch i {
+        case 0, 1, 15, 16: s.eyes = .down
+        case 2, 14: s.eyes = .half
+        case 11...13: s.eyes = .happy
+        default: s.eyes = .closed
+        }
+        s.lookY = i < 2 || i >= 15 ? 1 : 0
+        s.mouth = (7...10).contains(i) ? .tiny : (11...14).contains(i) ? .smile : .flat
+        c.body(s)
+        desk(&c, props, lit: i == 16 ? [13] : [], steam: i / 6)
+    }
+
+    /// A sip of coffee from the mug already on the desk.
     static func workSip(_ i: Int, _ look: Look, _ props: WorkProps, _ c: inout PixelCanvas) {
         let mugAt = [(19, 19), (18, 17), (16, 16), (15, 15), (15, 15), (15, 15), (17, 17), (19, 19), (19, 19), (19, 19)]
         var s = deskBody(look, props)

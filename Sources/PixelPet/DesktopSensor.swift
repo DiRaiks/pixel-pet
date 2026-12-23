@@ -80,10 +80,7 @@ final class DesktopSensor {
     }
 
     private func systemWoke() {
-        let wasAsleep = pet.restingState == .sleep
-        pet.checkUserIdle()
-        // The pet handles its own stretch when asleep. Otherwise greet on system wake.
-        if !wasAsleep, pet.config.desktopReactions { pet.greet() }
+        pet.checkUserIdle(systemWake: true)
     }
 
     private func spaceChanged() {

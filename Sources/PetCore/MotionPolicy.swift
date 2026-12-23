@@ -18,7 +18,7 @@ public enum MotionPolicy {
         case .lowPower: 0     // sleepy beside the yellow battery
         case .offline: 0      // the struck-through Wi-Fi bubble
         case .newspaper: 0    // reading, eyes over the paper
-        case .breakHint: 0    // the mug in its bubble
+        case .breakHint, .breakDesk: 0    // the mug in its bubble
         case .catchOpen: 0    // mouth open, looking up
         case .listening: 0    // the mic held out, a wave coming in
         case .typingAlong: 1  // a key with a letter over the head
@@ -33,7 +33,7 @@ public enum MotionPolicy {
         case .hop, .wake, .celebrate, .drop, .dive, .peek, .flip, .tumble, .drip, .melt, .yawn, .shy, .angry,
              .wave, .questionWave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
              .darkMode, .lightMode,
-             .workSip, .workStretch, .workThink, .workRush, .glanceLeft, .glanceRight, .touchDone,
+             .workSip, .workReadLine, .workStretch, .workThink, .workRush, .workExhale, .glanceLeft, .glanceRight, .touchDone,
              .refill, .spawn, .recall, .spawnDesk, .recallDesk, .compact, .plugIn, .thrown, .dizzy, .splatLeft, .splatRight, .hookah, .hookahCloud,
              .listenIn, .listenOut,
              .appLaunched, .appQuit, .usbIn, .usbOut, .newDisplay, .layoutSwitch: false

@@ -24,6 +24,13 @@ public struct PetPlayer: Sendable {
 
     public var state: PetState { oneShot ?? base }
 
+    /// Both the break clock and the idle check can notice a return. Only greet an idle user once,
+    /// without cutting off a click, a finish or an earlier greeting.
+    public func greeting(wasAsleep: Bool) -> PetState? {
+        guard state == .idle, heldCue == nil else { return nil }
+        return wasAsleep ? .wake : .hop
+    }
+
     /// Quiet loops keep time independently of the entrance that owns the click.
     private var frameDuration: Double {
         if let cue = settledCue { return cue.state.durations[cue.frame] }
@@ -43,7 +50,9 @@ public struct PetPlayer: Sendable {
         guard state != base else { return }
         // A reminder belongs only to its original wait. A new signal takes over from
         // decorative motion and from a still pose held under Reduce Motion.
-        if state.needsAttention || oneShot == .wake || oneShot == .wave || oneShot == .questionWave {
+        let startingWork = state == .working || state == .breakDesk
+        if state.needsAttention || oneShot == .wake || oneShot == .wave || oneShot == .questionWave
+            || (startingWork && oneShot?.isIdleGesture == true) {
             oneShot = nil
             clearHold()
         }

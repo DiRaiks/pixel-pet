@@ -6,7 +6,7 @@ public enum PetClick: Sendable {
         switch visible {
         case .alert, .question, .wave, .questionWave: self = .waiting
         case .meetingSoon, .meetingNow: self = .dismissMeeting
-        case .breakHint: self = .snoozeBreak
+        case .breakHint, .breakDesk: self = .snoozeBreak
         case .updateArrive, .updateWait, .updateUnpack: self = hasParcel ? .update : .standard
         case .newspaperOpen, .newspaper: self = .news
         default: self = .standard

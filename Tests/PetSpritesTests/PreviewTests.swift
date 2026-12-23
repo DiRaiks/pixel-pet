@@ -19,9 +19,9 @@ struct PreviewTests {
         let date = Date()
         for figure in Figure.allCases {
             let look = Look.resolve(skin: "mint", accessory: "scarf", figure: figure.rawValue, on: date)
-            #expect(look.accessory == (figure == .cube ? .scarf : .none))
+            #expect(look.accessory == .scarf)
             #expect(look.skin == (figure == .lidman ? .lidman : .mint))
-            for state in [PetState.idle, .working, .sleep, .hop] {
+            for state in [PetState.idle, .working, .sleep, .hop, .hopDesk] {
                 let desktop = SpriteFactory.frames(for: state, agentCubes: false, look: look)
                 #expect(desktop.count == state.frameCount)
                 for index in desktop.indices {

@@ -173,8 +173,8 @@ On top of that base state:
 
 - `restState` turns idle into sleep after `sleepAfterMinutes` without user input. The idle time is read live each time.
 - Idle on a low battery (`PowerReading.isLow`: 20% or less and not on the adapter, from `PowerMonitor`'s IOKit notifications) becomes `tired`.
-- At home, `homeState` maps error, alert and question to `peekHold`, and everything else to `burrowed`. Under do-not-disturb, alert and question stay `burrowed` too.
-- At home, one-shots become a `peek`, or nothing under do-not-disturb.
+- At home, `homeState` keeps work, sleep and idle inside the burrow. Separate states for permissions, questions, errors and imminent calls give the frame cache and `PetClick` the same reason for peeking out. Only an error or a key prompt overrides do-not-disturb.
+- At home, a completion shows smiling eyes for 920 ms (`homeDone`). Other reactions become a quick `peek`. Do-not-disturb suppresses both.
 
 `PetBrain.cubes` maps sessions to agent blocks. A finished session flashes green for 1.5 s. Each side keeps its first five slots until it overflows. Then `stackOrder` reserves the last slot for dots and swaps hidden waits into the other four slots, displacing idle, then working, then failed sessions. Four visible waits turn the dots amber. The full arrays still drive strain and glances.
 
@@ -324,7 +324,7 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
     - The diamond gets the rows above the body (at least 4; the top of a big jump is a little lower for LM). So the diamond squashes instead of leaving the canvas. Turning frames can still touch an edge.
     - That rule is off in the home hole (`BodyStyle.inHole`). There LM peeks out 2 rows less than the cube (`SpriteFactory.lidManPeekRaise`): his eyes and the round bottom of the drop.
     - His big pupils follow the gaze (cursor, glances) like the cube's eyes.
-    - LM always uses the `lidman` skin and no accessory.
+    - LM always uses the `lidman` skin. His scarf follows the rounded base.
     - Marks drawn over the middle of the head ("!", the spent clock) move aside for the diamond (`Look.headMarkShift`). Smaller marks (sparkles, spawn copies) may overlap it.
   - **The paperclip** (`Figure.clip`, `ClipDrawing.swift`): a two-pixel wire bent like a paperclip standing on end.
     - It is traced from line and arc segments (`WireSegment`) and lit from the upper left: the skin's highlight on the lit half, its outline on the other half.
@@ -332,13 +332,13 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
     - The top loop (over the left strands) rises like LM's diamond: 60% of the height, at most 8 rows, one row below the canvas top. The body keeps 5 rows free for it.
     - Both free ends stop in the box below the eyes. The outer end, on the right with space above it, is what makes it read as a paperclip. When the ends stopped behind the eyes they were hidden, and the shape looked like a U-magnet.
     - Two round eyes (6×7 rings) sit in front of the wire on the loop. Every `Eyes` case is drawn inside them (lids in the skin's fill), and the pupils follow the gaze. The eyes use the darker of the face color and the fill, so the night skin's light face does not disappear on white.
-    - It uses the color setting and wears no accessory. It does wear the headband, nightcap, call headset, headphones and party hat (halfway down the loop, over the eyes).
+    - It uses the color setting and can wear a scarf on the right strand. It also wears the headband, nightcap, call headset, headphones and party hat (halfway down the loop, over the eyes).
     - Its eyes sit high, so it hangs 6 rows further out of the home hole (`SpriteFactory.clipPeekDrop`).
   - **Every day new** (`Look.resolve` with `daily`): the skin and accessory are picked from the date alone. A day keeps its look across restarts, and two days in a row never match. The pet redraws at midnight and after waking.
   - **Rotation** (flip, tumble) uses 3×3 supersampling with a deterministic majority vote. Accessories turn with the body; the face is redrawn upright.
 - **Timing.** Each `PetState` has a duration per frame, so key poses are held and in-between frames are quick.
   - `PetPlayer` plays a looping base state with an optional one-shot on top. By default, a permission hop or question settles into `alertWait` or `questionWait`. Only the eyes move during these loops. The original state still handles clicks and the loop resumes after a wave. After two bounces, a call keeps its `meetingNow` priority and click action while playing the quiet `meetingSoon` clock loop. `ReadmeExport` uses the same player.
-  - `AgentMonitor` resolves the mood after processing the entire event or batch and before playing a completion. A wait, a fresh error, a hardware key prompt or an imminent call interrupts both moving and held reactions. Further completions leave a running jump, flip, home peek or held smile on its original timeline. The completed block still turns green for 1.5 seconds. Suppressed celebrations and their follow-up breaks are discarded.
+  - `AgentMonitor` resolves the mood after processing the entire event or batch and before playing a completion. A wait, a fresh error, a hardware key prompt or an imminent call interrupts both moving and held reactions. Further completions leave a running jump, flip, home smile or held smile on its original timeline. The completed block still turns green for 1.5 seconds. Suppressed celebrations and their follow-up breaks are discarded.
   - The pet can still have a 10 Hz timer for the agent stack while the body holds still.
   - `PetController` schedules exactly one timer per frame, set to the end of the current frame, with a tolerance of 25% capped at 50 ms.
   - The timer stops completely while the pet is hidden or occluded, or frozen under Reduce Motion.
@@ -350,14 +350,14 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
 
 ### States
 
-`Sources/PetCore/PetState.swift` lists all 95 states, their frame durations and which ones loop.
+`Sources/PetCore/PetState.swift` lists all states, their frame durations and which ones loop.
 
 | Kind | States |
 |---|---|
 | Looping (moods) | `idle`, `working`, `alert`, `alertWait`, `question`, `questionWait`, `lowLimit`, `exhausted`, `error`, `sleep`, `tired` |
-| Looping (home and helpers) | `burrowed`, `peekHold`, `dragged`, `talk`, `catchOpen`, `listening`, `listenQuiet` |
+| Looping (home and helpers) | `burrowed`, `homeWork`, `homeSleep`, `homeAlert`, `homeQuestion`, `homeError`, `homeMeeting`, `peekHold`, `dragged`, `talk`, `catchOpen`, `listening`, `listenQuiet` |
 | Looping (rests over idle or work) | `music`, `onAir`, `overheated`, `lowPower`, `offline`, `typingAlong`, `gamepad`, `popcorn`, `coding`, `touchKey`, `touchKeyHome`, `meetingSoon`, `meetingNow`, `newspaper`, `breakHint`, `breakDesk`, `updateWait`, `updateUnpack` |
-| One-shots (pet) | `hop`, `wake`, `celebrate`, `drop`, `peek`, `dive`, `yawn`, `shy`, `angry`, `flip`, `tumble`, `drip`, `melt`, `wave`, `questionWave`, `launch`, `purr`, `sneeze`, `thrown`, `dizzy`, `splatLeft`, `splatRight`, `hookah`, `hookahCloud` |
+| One-shots (pet) | `homeDone`, `hopDesk`, `purrDesk`, `hop`, `wake`, `celebrate`, `drop`, `peek`, `dive`, `yawn`, `shy`, `angry`, `flip`, `tumble`, `drip`, `melt`, `wave`, `questionWave`, `launch`, `purr`, `sneeze`, `thrown`, `dizzy`, `splatLeft`, `splatRight`, `hookah`, `hookahCloud` |
 | One-shots (agents and work) | `workSip`, `workReadLine`, `workStretch`, `workThink`, `workRush`, `workExhale`, `glanceLeft`, `glanceRight`, `refill`, `spawn`, `recall`, `spawnDesk`, `recallDesk`, `compact`, `touchDone` |
 | One-shots (the Mac and the user) | `headphonesOn`, `headphonesOff`, `batteryFull`, `screenshot`, `darkMode`, `lightMode`, `plugIn`, `appLaunched`, `appQuit`, `usbIn`, `usbOut`, `newDisplay`, `layoutSwitch` |
 | One-shots (cards and features) | `newspaperOpen`, `swallow`, `shakeHead`, `listenIn`, `listenOut`, `updateArrive`, `updateDone` |
@@ -370,7 +370,8 @@ How the pet moves between the desk and home:
 
 - **Drop.** The pet goes to a screen's home when it is released with its top at or above that screen's top edge, or within 60 pt below it, anywhere along the edge. It also goes home when it ends within 90 pt of the home itself. For a throw, both the release point and the landing point are checked.
 - **Pull out.** A drag that starts at home puts the pet back only if it is released within 24 pt of its seat. So a short pull is enough to get it out. Other homes keep the normal rules during that drag.
-- **Hover.** Hovering over the home makes the pet peek out after a short delay, so a cursor that only passes over the menu bar does not trigger it.
+- **Hover.** With desktop reactions enabled, hovering for 300 ms over an idle burrow directs the eyes left or right. Reduce Motion keeps the home poses still. Sleeping at home stops the frame timer.
+- **Moving with a signal.** `PetPlayer.playMovement` checks the current base before launching a dive, drop or throw and again before landing. New signals interrupt a movement in progress.
 - **Do not disturb.** Turning it on sends the pet home. Turning it off clears it only if the pet really ends up on the desk.
 - **Screen changes.** The home display is remembered. After display sleep or unlock the window is placed again, because macOS reports different geometry while the screen is locked.
 
@@ -409,8 +410,8 @@ How the pet moves between the desk and home:
 - **Tool bubble.** `ToolKind.current` takes the `currentTool` of the working Claude session heard from last. It maps built-in tools to an icon (run, search, read, edit). `PetController.workProps` adds it at the desk (`WorkProps.toolRun` and similar). It stays 2.5 s after a tool ends, so it does not blink between calls. Other tools, Codex and MCP show no bubble.
 - **Waving.** `AgentMonitor` passes the oldest pending request time to `PetController.setWaitingSince`. After one minute `WaitNudge` schedules a single wave per uninterrupted wait. Repeated alerts add a wave every 45 seconds. An open card defers it. Hiding or covering the pet, display sleep, going home and Reduce Motion suspend the timer. Dimming suspends the default wave. On return, only a pending wait can schedule a wave, with no backlog. `wave` keeps the permission mark and `questionWave` keeps the question mark. Both route clicks to the waiting session. Changing the underlying state ends the gesture immediately.
 - **Rocket.** `AgentEvent.parse` marks a successful `PostToolUse` of Bash whose command runs `git push` as `pushed`. `isGitPush` blanks quoted text first, so a commit message that mentions it does not count; `-n` / `--dry-run` do not count either. The command itself is not kept. `AgentMonitor` plays `launch` through `moment`, at most once a minute. A launch that could not play does not use up the minute.
-- **Petting.** `PetView` reports mouse moves. `PettingDetector` counts direction changes of strokes of 4 pt or more. Three within 1.2 s pet the pet (`purr`), at most every 10 s, on the desk, over an idle, working or tired pet. Strokes count only while the pet is free to react.
-- **Holidays.** `Holiday.on` (by the Mac's date) adds `WorkProps.pumpkin` (October 25–31) or `.fir` (December 20 – January 7). They are drawn wherever the pet stands on the floor (`SpriteFactory.showsFloorProps`: not at home, in the air or against a wall). The midnight redraw changes them. New art stays out of the agent columns (0–4 and 27–31) below row 8; a test checks it.
+- **Petting.** `PetView` reports mouse moves. `PettingDetector` counts direction changes of strokes of 4 pt or more. Three within 1.2 s pet the pet (`purr`), at most every 10 s, on the desk, over an idle, working or tired pet. Strokes count only while the pet is free to react. While typing, `purrDesk` (1.2 s) and `hopDesk` (640 ms) keep the keys and desk props visible.
+- **Holidays.** `Holiday.on` (by the Mac's date) adds `WorkProps.pumpkin` (October 25–31) or `.fir` (December 20 – January 7). They are drawn wherever the pet stands on the floor (`SpriteFactory.showsFloorProps`: not at home, in the air or against a wall). The midnight redraw changes them. The fir lights briefly on frames 10–12 of a hop. New art stays out of the agent columns (0–4 and 27–31) below row 8; a test checks it.
 - **The Mac.** `MacMonitor` (app target) listens without polling, asks for no permission, and reads flags only.
   - Sources:
     - CoreAudio: the default output's transport (Bluetooth or the built-in headphone jack) and whether it runs; whether the default input runs;
@@ -580,7 +581,8 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
 | `macReactions` | true | React to headphones, music, mic/camera, heat, power, network, screenshots, theme |
 | `activityReactions` | true | Notice Spaces, typing, the app in front, apps opening and quitting, USB sticks, displays, the keyboard layout |
 | `skin` / `accessory` | `lavender` / `none` | Look |
-| `figure` | `cube` | `cube`, `lidman` (LM) or `clip` (the paperclip); LM ignores `skin` and `accessory`, the paperclip only `accessory` |
+| `figure` | `cube` | `cube`, `lidman` (LM) or `clip` (the paperclip) |
+| `scarfFigures` | empty | LM and paperclip scarf choices. The cube keeps its existing `accessory` setting |
 | `clipSkin` | none | The paperclip uses `skin` until its first color choice |
 | `animationPace` | `normal` | Loop speed, `calm`, `normal` or `lively`. One-shots and Reduce Motion keep their original timing |
 | `repeatAlerts` | false | Repeat permission, question and call animations until the state changes. Reduce Motion takes precedence |

@@ -15,7 +15,9 @@ final class PetController {
     private var mood = PetState.idle
     /// The state the pet returns to after dragging: `mood` on the desk, its home version at home.
     private(set) var restingState = PetState.idle
-    private var hoverPeek: DispatchWorkItem?
+    private var hoverDelay: DispatchWorkItem?
+    private var homeGaze: Gaze?
+    private var dragGaze: Gaze?
     /// The home a drag in progress started from (nil when it started on the desk).
     private var dragHome: HomeSpot?
     /// A status, translation or ask card is open (the pet stays calm under it).
@@ -117,6 +119,7 @@ final class PetController {
     private let panel: PetPanel
     private let view: PetView
     private var timer: Timer?
+    private var clockState: PetState?
     private var lastTick = CACurrentMediaTime()
     /// Bumped whenever a flick animation starts or is cancelled, so stale completions don't persist.
     private var moveGeneration = 0
@@ -308,7 +311,7 @@ final class PetController {
         applyRest()
     }
 
-    /// One-shots (hop, celebrate) become a quick peek at home, or nothing under do-not-disturb.
+    /// Map the reaction to its surroundings before handing it to the player.
     /// Returns whether something was shown.
     @discardableResult
     func react(_ oneShot: PetState) -> Bool {
@@ -318,8 +321,9 @@ final class PetController {
         if oneShot == .celebrate || oneShot == .flip {
             guard !mood.needsAttention, meetingPhase != .now, listening == nil, !catching else { return false }
         }
-        let shown = config.isHome ? PetBrain.homeReaction(to: oneShot, doNotDisturb: config.doNotDisturb) : oneShot
-        guard let shown, !(config.isHome && (player.state == .peekHold || player.state == .dive)) else { return false }
+        let shown = config.isHome ? PetBrain.homeReaction(to: oneShot, doNotDisturb: config.doNotDisturb)
+            : oneShot.atDesk(over: restingState)
+        guard let shown, !(config.isHome && player.state == .dive) else { return false }
         guard player.react(shown, reduceMotion: reduceMotion) else { return false }
         if player.heldCue != nil { releaseHoldLater() }
         render()
@@ -338,6 +342,11 @@ final class PetController {
         }
     }
 
+    private var idleAdjustedMood: PetState {
+        let idle = mood == .idle && sleepAfter > 0 ? userIdleProvider() : 0
+        return PetBrain.restState(mood: mood, userIdle: idle, sleepAfter: sleepAfter)
+    }
+
     private func resolvedRest() -> PetState {
         // The key waiting for a touch is what the user is waiting on right now, even under do-not-disturb.
         if touching { return config.isHome ? .touchKeyHome : .touchKey }
@@ -346,10 +355,9 @@ final class PetController {
         // Listening is what the user is doing right now.
         if let listening, !config.isHome { return listening == .quiet ? .listenQuiet : .listening }
         if config.isHome {
-            let home = PetBrain.homeState(for: mood, doNotDisturb: config.doNotDisturb)
-            // The last minute before a call: out of the hole to say so (not under do-not-disturb).
-            if home == .burrowed, meetingPhase == .now, !config.doNotDisturb { return .peekHold }
-            return home
+            let busy = mood == .lowLimit && (agents + codexAgents).contains { $0.status == .working }
+            return PetBrain.homeState(for: busy ? .working : idleAdjustedMood, doNotDisturb: config.doNotDisturb,
+                                      meetingNow: meetingPhase == .now)
         }
         // Talking (translation card open) yields to errors and waiting agents.
         if talking && mood != .error && mood != .alert && mood != .question { return .talk }
@@ -366,8 +374,7 @@ final class PetController {
         }
         // Unpacking an update the user asked for: over work and rest, not over an agent that needs them.
         if parcel == .unpacking, mood != .error, mood != .alert, mood != .question { return .updateUnpack }
-        let idle = mood == .idle && sleepAfter > 0 ? userIdleProvider() : 0
-        let rest = PetBrain.restState(mood: mood, userIdle: idle, sleepAfter: sleepAfter)
+        let rest = idleAdjustedMood
         // The recap waits behind anything going on: only while idle and awake.
         if hasNews, rest == .idle, !config.doNotDisturb { return .newspaper }
         // So does a new version.
@@ -446,6 +453,7 @@ final class PetController {
     /// Reactions off (or pet hidden/home): forget where the cursor was and undo dimming.
     func resetDesktopReactions() {
         cursorGaze = nil
+        homeGaze = nil
         glance = nil
         setDimmed(false)
         if isOnScreen { render() }
@@ -478,6 +486,7 @@ final class PetController {
         let rest = resolvedRest()
         guard rest != restingState else { return }
         restingState = rest
+        if rest != .burrowed { homeGaze = nil }
         if rest.needsAttention {
             pendingBreak?.cancel()
             pendingBreak = nil
@@ -741,8 +750,13 @@ final class PetController {
 
     /// Rubbing the cursor back and forth over the pet on the desk: eyes shut, hearts.
     private func mouseMoved(x: Double) {
+        if config.isHome {
+            if restingState == .homeSleep { checkUserIdle() }
+            if homeGaze != nil { followAtHome(x: x) }
+            return
+        }
         // Only a pet free to react counts strokes, so a rub it couldn't answer doesn't use up the cooldown.
-        guard !config.isHome, config.desktopReactions,
+        guard config.desktopReactions,
               [.idle, .working, .tired].contains(restingState) || Self.macRests.contains(restingState),
               player.state == restingState, !isCardOpen() else { return petting.reset() }
         guard petting.move(x: x, at: ProcessInfo.processInfo.systemUptime) else { return }
@@ -892,7 +906,7 @@ final class PetController {
                 || Self.macRests.subtracting([.onAir]).contains(restingState)
                 || ActivityState.rests.contains(restingState),
               player.state == restingState else { return false }
-        return react(state.atDesk(over: restingState))
+        return react(state)
     }
 
     /// Resting states the Mac gives an idle pet; one-offs and petting play over them like over idle, except
@@ -928,10 +942,11 @@ final class PetController {
     }
 
     /// Character, skin or accessory changed in settings: redraw everything in the new look.
-    func setLook(skin: String, clipSkin: String?, accessory: String, figure: String) {
+    func setLook(skin: String, clipSkin: String?, accessory: String, figure: String, scarfFigures: Set<String>) {
         config.skin = skin
         config.clipSkin = clipSkin
         config.accessory = accessory
+        config.scarfFigures = scarfFigures
         config.figure = figure
         persist()
         sprites.setLook(currentLook())
@@ -941,7 +956,7 @@ final class PetController {
     /// The look for the settings and the day, plus what the Mac puts on the pet: headphones while they're
     /// connected, a party hat on Friday evening.
     static func look(from config: PetConfig, on date: Date = Date(), headphones: Bool = false) -> Look {
-        var look = Look.resolve(skin: config.activeSkin, accessory: config.accessory, figure: config.figure, on: date)
+        var look = Look.resolve(skin: config.activeSkin, accessory: config.activeAccessory, figure: config.figure, on: date)
         if headphones { look.extras.insert(.headphones) }
         if config.macReactions, PartyTime.isOn(at: date) { look.extras.insert(.partyHat) }
         return look
@@ -979,9 +994,17 @@ final class PetController {
     var isHome: Bool { config.isHome }
     var doNotDisturb: Bool { config.doNotDisturb }
 
-    /// Do-not-disturb sends the pet home; it only comes out for errors until switched off or pulled out.
+    /// Do-not-disturb sends the pet home. Only errors and hardware key prompts bring it out.
     func setDoNotDisturb(_ on: Bool) {
         guard player.state != .dragged else { return }
+        if on, config.isHome {
+            hover(false)
+            // A peek or smile may already be visible when quiet mode is selected.
+            if player.discardIfNeeded(in: .hidden) {
+                render()
+                updateClock()
+            }
+        }
         config.doNotDisturb = on
         persist()
         if on, !config.isHome, let home = nearestHome() {
@@ -1000,7 +1023,7 @@ final class PetController {
             let size = PetSize(panel.frame.size)
             let fallback = PetPoint(x: panel.frame.minX, y: panel.frame.minY - 160)
             let desk = Placement.resolve(saved: config.origin ?? fallback, size: size, screens: screens())
-            if !reduceMotion { player.play(.drop) }
+            player.playMovement(.drop, reduceMotion: reduceMotion)
             render()
             updateClock()
             animateMove(to: desk)
@@ -1049,7 +1072,7 @@ final class PetController {
         persist()
         restingState = resolvedRest()
         player.play(restingState)
-        if dive, !reduceMotion { player.play(.dive) }
+        if dive { player.playMovement(.dive, reduceMotion: reduceMotion) }
         render()
         renderAgents()
         updateClock()
@@ -1061,35 +1084,46 @@ final class PetController {
     /// home keeps it (that decision is made on drop).
     private func leaveHome(clearDoNotDisturb: Bool) {
         guard config.isHome else { return }
+        hover(false)
         config.isHome = false
         scheduleWave()
         if clearDoNotDisturb { config.doNotDisturb = false }
         panel.level = .floating
         persist()
         restingState = resolvedRest()
-        player.setBase(restingState)
+        player.play(restingState)
         renderAgents()
         onPlacementChange?()
     }
 
+    private func followAtHome(x: Double) {
+        guard config.isHome, !config.doNotDisturb, config.desktopReactions, !reduceMotion,
+              reactionVisibility == .visible, player.state == .burrowed else { return }
+        let gaze = Gaze.home(offset: x - center.x, scale: config.scale)
+        guard gaze != homeGaze else { return }
+        homeGaze = gaze
+        render()
+    }
+
     private func hover(_ inside: Bool) {
-        hoverPeek?.cancel()
-        hoverPeek = nil
+        hoverDelay?.cancel()
+        hoverDelay = nil
         shyTimer?.cancel()
         shyTimer = nil
         petting.reset()
-        if inside, !config.isHome { scheduleShy() }
-        guard inside, config.isHome, player.state == .burrowed else { return }
-        // A short delay so passing the cursor over the menu bar doesn't trigger it.
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.reactionVisibility == .visible, self.player.state == .burrowed, !self.reduceMotion else { return }
-                self.player.play(.peek)
-                self.render()
-                self.updateClock()
-            }
+        if homeGaze != nil {
+            homeGaze = nil
+            render()
         }
-        hoverPeek = work
+        if inside, !config.isHome { scheduleShy() }
+        guard inside, config.isHome else { return }
+        if restingState == .homeSleep { checkUserIdle() }
+        guard player.state == .burrowed else { return }
+        // A trip across the menu bar shouldn't interrupt the pet.
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.followAtHome(x: NSEvent.mouseLocation.x) }
+        }
+        hoverDelay = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 
@@ -1108,7 +1142,7 @@ final class PetController {
         let strain = PetBrain.strain(agents + codexAgents)
         agents = cubes
         codexAgents = codex
-        if mood == .lowLimit && breakClock.showing { applyRest() }
+        if mood == .lowLimit && (breakClock.showing || config.isHome) { applyRest() }
         if let side { glanceAtAgents(side) }
         // More or fewer agents at work: the pet at the desk works harder or eases off.
         if PetBrain.strain(cubes + codex) != strain, player.state.isAtDesk { render() }
@@ -1119,7 +1153,8 @@ final class PetController {
     /// Looping states become the resting state; one-shots play once on top of it.
     /// Debug menu: mood states go through the same home rules as agent activity; home-only states just play.
     func preview(_ state: PetState) {
-        let homeOnly: Set<PetState> = [.burrowed, .peekHold, .dive]
+        let homeOnly: Set<PetState> = [.burrowed, .peekHold, .dive, .homeWork, .homeSleep, .homeDone,
+                                       .homeAlert, .homeQuestion, .homeError, .homeMeeting]
         if !homeOnly.contains(state) {
             if state.loops {
                 mood = state
@@ -1151,10 +1186,7 @@ final class PetController {
         view.onClick = { [weak self] in
             guard let self else { return }
             let visible = player.heldCue?.state ?? player.state
-            // At home the same peek stands for either an agent signal or an imminent call.
-            let homeCue: PetState = meetingPhase == .now && !mood.needsAttention ? .meetingNow : mood
-            let cue = visible == .peekHold ? homeCue : visible
-            switch PetClick(visible: cue, hasParcel: parcel != nil) {
+            switch PetClick(visible: visible, hasParcel: parcel != nil) {
             case .waiting:
                 onTap?(true)
                 return
@@ -1208,9 +1240,15 @@ final class PetController {
             onDragStart?()
             dragHome = config.isHome ? nearestHome()?.spot : nil
             leaveHome(clearDoNotDisturb: false)
+            dragGaze = nil
             player.play(.dragged)
             render()
             updateClock()
+        }
+        view.onDragDirection = { [weak self] direction in
+            guard let self, !reduceMotion, player.state == .dragged, direction != dragGaze?.x else { return }
+            dragGaze = Gaze(x: direction, y: -1)
+            render()
         }
         view.onDragEnded = { [weak self] velocity, shaken in self?.endDrag(velocity: velocity, shaken: shaken) }
         view.onContextMenu = { [weak self] event in
@@ -1246,10 +1284,10 @@ final class PetController {
         let landing: PetState = shaken ? .dizzy
             : outcome.wall == .right ? .splatRight : outcome.wall == .left ? .splatLeft : .drop
         let hard = Placement.isHardThrow(velocity)
-        if !reduceMotion { player.play(hard ? .thrown : landing) }
+        let moving = player.playMovement(hard ? .thrown : landing, reduceMotion: reduceMotion)
         render()
         updateClock()
-        animateMove(to: outcome.destination, landing: hard && !reduceMotion ? landing : nil)
+        animateMove(to: outcome.destination, landing: hard && moving ? landing : nil)
     }
 
     /// Eases the window to a point; on the desk the final position is remembered.
@@ -1276,8 +1314,8 @@ final class PetController {
                 guard let self, generation == self.moveGeneration else { return }
                 // Land exactly, even if the animation was skipped.
                 if self.panel.frame.origin != target.origin { self.panel.setFrameOrigin(target.origin) }
-                if let landing, self.player.state != .dragged, !self.config.isHome {
-                    self.player.play(landing)
+                if let landing, self.player.state != .dragged, !self.config.isHome,
+                   self.player.playMovement(landing, reduceMotion: self.reduceMotion) {
                     self.render()
                     self.updateClock()
                 }
@@ -1312,13 +1350,14 @@ final class PetController {
     /// for the next time the window appears. Only a still-open request may re-arm its reminder.
     private func visibilityChanged() {
         let visibility = reactionVisibility
-        let previousGaze = currentGaze
+        let previousGaze = config.isHome ? homeGaze : currentGaze
         if visibility != .visible {
             pendingBreak?.cancel()
             pendingBreak = nil
             glance = nil
+            homeGaze = nil
         }
-        if player.discardIfNeeded(in: visibility) || currentGaze != previousGaze { render() }
+        if player.discardIfNeeded(in: visibility) || (config.isHome ? homeGaze : currentGaze) != previousGaze { render() }
         scheduleWave()
         updateClock()
     }
@@ -1338,17 +1377,20 @@ final class PetController {
     /// While agent cubes are on screen the clock also keeps their 10 Hz beat.
     private func updateClock(fromTick: Bool = false) {
         // A frozen state under Reduce Motion has nothing to animate: no frame timer at all.
-        let frozen = reduceMotion && MotionPolicy.stillFrame(for: player.state) != nil
+        let frozen = player.state == .homeSleep || (reduceMotion && MotionPolicy.stillFrame(for: player.state) != nil)
         let wasRunning = timer != nil
         timer?.invalidate()
         timer = nil
         guard reactionVisibility != .hidden, !frozen else { return }
         let now = CACurrentMediaTime()
+        let sameState = clockState == player.state
+        clockState = player.state
         if !fromTick {
-            if wasRunning {
+            // Don't charge the new gesture for time spent holding the previous pose.
+            if wasRunning && sameState {
                 // Account for time already spent in this frame, so outside calls never stretch it.
                 if player.advance(by: (now - lastTick) * animationRate) { render() }
-            } else {
+            } else if !wasRunning {
                 // Resuming after being hidden or occluded: no instant catch-up fidget either.
                 nextFidget = Date().addingTimeInterval(Self.fidgetDelay())
                 nextWorkMoment = Date().addingTimeInterval(WorkMoments.delay(first: true))
@@ -1382,8 +1424,13 @@ final class PetController {
         let pose = player.heldCue ?? (reduceMotion ? nil : player.settledCue)
         let state = pose?.state ?? player.state
         let index = pose?.frame ?? (reduceMotion ? (MotionPolicy.stillFrame(for: state) ?? player.frame) : player.frame)
+        let gaze: Gaze? = switch state {
+        case .dragged: reduceMotion ? nil : dragGaze
+        case .burrowed: reduceMotion ? nil : homeGaze
+        default: currentGaze
+        }
         let frame = sprites.frame(state, index, drain: config.isHome ? 0 : drain,
-                                  gaze: config.isHome ? nil : currentGaze, props: workProps)
+                                  gaze: gaze, props: workProps)
         view.show(frame.image, canvas: frame.canvas)
     }
 

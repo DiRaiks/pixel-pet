@@ -106,7 +106,8 @@ import Testing
         for quiet in [true, false] {
             for state in [PetState.question, .alert, .error] {
                 let home = PetBrain.homeState(for: state, doNotDisturb: quiet)
-                #expect(home == (quiet && state != .error ? .burrowed : .peekHold))
+                let signal: PetState = state == .error ? .homeError : state == .question ? .homeQuestion : .homeAlert
+                #expect(home == (quiet && state != .error ? .burrowed : signal))
                 var pet = PetPlayer(base: home)
                 if let reaction = PetBrain.homeReaction(to: .flip, doNotDisturb: quiet) {
                     pet.react(reaction, reduceMotion: false)

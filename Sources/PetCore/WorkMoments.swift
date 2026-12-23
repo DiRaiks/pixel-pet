@@ -105,7 +105,7 @@ extension PetState {
     public var isAtDesk: Bool {
         switch self {
         case .working, .workSip, .workReadLine, .workStretch, .workThink, .workRush, .workExhale,
-             .glanceLeft, .glanceRight, .spawnDesk, .recallDesk: true
+             .glanceLeft, .glanceRight, .hopDesk, .purrDesk, .spawnDesk, .recallDesk: true
         default: false
         }
     }
@@ -114,6 +114,8 @@ extension PetState {
     public func atDesk(over rest: PetState) -> PetState {
         guard rest.isAtDesk else { return self }
         switch self {
+        case .hop: return .hopDesk
+        case .purr: return .purrDesk
         case .spawn: return .spawnDesk
         case .recall: return .recallDesk
         default: return self

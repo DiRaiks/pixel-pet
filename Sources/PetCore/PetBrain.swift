@@ -74,18 +74,24 @@ public enum PetBrain {
         return expiries.filter { $0 > now }.min()
     }
 
-    /// At home the pet hides; alerts and errors bring it out to watch. Do-not-disturb lets only errors through.
-    public static func homeState(for base: PetState, doNotDisturb: Bool) -> PetState {
+    /// Keep the cause of a home signal in the state so both the frame cache and clicks change with it.
+    public static func homeState(for base: PetState, doNotDisturb: Bool, meetingNow: Bool = false) -> PetState {
+        if base == .touchKey { return .touchKeyHome }
+        if base == .error { return .homeError }
+        if doNotDisturb { return .burrowed }
+        if base == .alert { return .homeAlert }
+        if base == .question { return .homeQuestion }
+        if meetingNow || base == .meetingNow { return .homeMeeting }
         switch base {
-        case .error: .peekHold
-        case .alert, .question: doNotDisturb ? .burrowed : .peekHold
-        default: .burrowed
+        case .working: return .homeWork
+        case .sleep: return .homeSleep
+        default: return .burrowed
         }
     }
 
-    /// One-shots at home become a quick peek (or nothing under do-not-disturb).
     public static func homeReaction(to oneShot: PetState, doNotDisturb: Bool) -> PetState? {
-        doNotDisturb ? nil : .peek
+        guard !doNotDisturb else { return nil }
+        return oneShot == .celebrate || oneShot == .flip ? .homeDone : .peek
     }
 
     /// With nothing going on and the user away for a while, the pet dozes off.

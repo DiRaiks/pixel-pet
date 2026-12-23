@@ -13,6 +13,12 @@ public struct Gaze: Equatable, Hashable, Sendable {
     public static let radius = 300.0
     static let deadZone = 40.0
 
+    /// A small dead zone in sprite pixels works even at the smallest notch size.
+    public static func home(offset: Double, scale: Int) -> Gaze {
+        let threshold = Double(scale * 2)
+        return Gaze(x: offset > threshold ? 1 : offset < -threshold ? -1 : 0, y: 0)
+    }
+
     /// Points are AppKit screen coordinates (y up). There's no "look down" pose, so below stays level.
     public static func toward(_ target: PetPoint, from pet: PetPoint, radius: Double = Gaze.radius) -> Gaze? {
         let dx = target.x - pet.x, dy = target.y - pet.y

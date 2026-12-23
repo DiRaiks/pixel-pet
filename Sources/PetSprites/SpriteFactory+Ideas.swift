@@ -37,7 +37,8 @@ extension SpriteFactory {
     /// the air or against a wall.
     public static func showsFloorProps(_ state: PetState) -> Bool {
         switch state {
-        case .burrowed, .peek, .peekHold, .dive, .touchKeyHome, .dragged, .drop, .thrown, .splatLeft, .splatRight,
+        case .homeWork, .homeSleep, .homeDone, .homeAlert, .homeQuestion, .homeError, .homeMeeting,
+             .burrowed, .peek, .peekHold, .dive, .touchKeyHome, .dragged, .drop, .thrown, .splatLeft, .splatRight,
              .launch:
             false
         default: true
@@ -46,7 +47,7 @@ extension SpriteFactory {
 
     static func overlays(_ state: PetState, _ i: Int, _ props: WorkProps, _ c: inout PixelCanvas) {
         if state.isAtDesk {
-            if props.contains(.toolRun) { terminalIcon(tick(state, i, step: 500), &c) }
+            if props.contains(.toolRun) { terminalIcon(tick(state, i, step: 500), &c, compact: true) }
             if props.contains(.toolSearch) { magnifierIcon(tick(state, i, step: 220), &c) }
             if props.contains(.toolRead) { bookIcon(tick(state, i, step: 200), &c) }
             if props.contains(.toolEdit) { pencilIcon(tick(state, i, step: 160), &c) }
@@ -54,35 +55,37 @@ extension SpriteFactory {
         }
         guard showsFloorProps(state) else { return }
         if props.contains(.pumpkin) { pumpkin(tick(state, i, step: 240), &c) }
-        if props.contains(.fir) { fir(tick(state, i, step: 300), &c) }
+        if props.contains(.fir) { fir(lit: (state == .hop || state == .hopDesk) && (10...12).contains(i), &c) }
     }
 
-    // MARK: Tool icons, in a thought bubble up and to the left of the head, clear of LM's diamond and above
-    // the Codex blocks (only a 5+ overflow mark reaches row 8). The bubble keeps them readable on light and
-    // dark wallpapers alike.
+    // MARK: Tool icons
 
-    /// A white bubble with a dark outline over x 1...10, y 1...8, and a two-dot tail toward the head.
-    static func toolBubble(_ c: inout PixelCanvas) {
+    /// A raised fifth Codex block reaches row 7. Desk tools fit above it.
+    /// The microphone, Wi-Fi and eject symbols use the full six-row interior.
+    static func toolBubble(_ c: inout PixelCanvas, compact: Bool = false) {
         let ink = Palette.keyboard
-        c.fill(2, 1, 8, 1, ink); c.fill(2, 8, 8, 1, ink)
-        c.fill(1, 2, 1, 6, ink); c.fill(10, 2, 1, 6, ink)
-        c.fill(2, 2, 8, 6, Palette.white)
-        // The tail only fills empty pixels: drawn after the pet, it used to cut into a cap, crown or flower.
-        c.setIfEmpty(11, 9, ink); c.setIfEmpty(12, 10, ink)
+        let top = compact ? 0 : 1, bottom = compact ? 6 : 8
+        c.fill(2, top, 8, 1, ink); c.fill(2, bottom, 8, 1, ink)
+        c.fill(1, top + 1, 1, bottom - top - 1, ink); c.fill(10, top + 1, 1, bottom - top - 1, ink)
+        c.fill(2, top + 1, 8, bottom - top - 1, Palette.white)
+        // The tail must leave caps and crowns intact.
+        let tail = compact ? 10 : 11
+        c.setIfEmpty(tail, bottom + 1, ink); c.setIfEmpty(tail + 1, bottom + 2, ink)
     }
 
     /// A terminal: a dark screen with a green prompt and a blinking cursor.
-    static func terminalIcon(_ t: Int, _ c: inout PixelCanvas) {
-        toolBubble(&c)
-        c.fill(3, 3, 6, 4, Palette.terminal)
-        for (x, y) in [(4, 4), (5, 5), (4, 6)] { c.set(x, y, Palette.prompt) }
-        if t % 2 == 0 { c.set(7, 6, Palette.white) }
+    static func terminalIcon(_ t: Int, _ c: inout PixelCanvas, compact: Bool = false) {
+        toolBubble(&c, compact: compact)
+        let y = compact ? 1 : 3
+        c.fill(3, y, 6, 4, Palette.terminal)
+        for (x, dy) in [(4, 1), (5, 2), (4, 3)] { c.set(x, y + dy, Palette.prompt) }
+        if t % 2 == 0 { c.set(7, y + 3, Palette.white) }
     }
 
     /// A magnifying glass sweeping left and right.
     static func magnifierIcon(_ t: Int, _ c: inout PixelCanvas) {
-        toolBubble(&c)
-        let x = 2 + [0, 1, 2, 1][t % 4], y = 2
+        toolBubble(&c, compact: true)
+        let x = 2 + [0, 1, 2, 1][t % 4], y = 1
         for (dx, dy) in [(1, 0), (2, 0), (0, 1), (3, 1), (0, 2), (3, 2), (1, 3), (2, 3)] {
             c.set(x + dx, y + dy, Palette.keyboard)
         }
@@ -94,9 +97,9 @@ extension SpriteFactory {
     /// Reading: the bubble is a page of text, and a teal highlight runs along the lines like an
     /// eye following them.
     static func bookIcon(_ t: Int, _ c: inout PixelCanvas) {
-        toolBubble(&c)
+        toolBubble(&c, compact: true)
         let ink = Palette.terminalBar
-        let lines: [(y: Int, from: Int, to: Int, gap: Int)] = [(3, 3, 8, 6), (5, 3, 8, 5), (7, 3, 6, 9)]
+        let lines: [(y: Int, from: Int, to: Int, gap: Int)] = [(1, 3, 8, 6), (3, 3, 8, 5), (5, 3, 6, 9)]
         for l in lines {
             for x in l.from...l.to where x != l.gap { c.set(x, l.y, ink) }
         }
@@ -107,16 +110,16 @@ extension SpriteFactory {
 
     /// A pencil writing a wavy line that grows and starts over.
     static func pencilIcon(_ t: Int, _ c: inout PixelCanvas) {
-        toolBubble(&c)
-        let len = 1 + t % 4, base = 7
+        toolBubble(&c, compact: true)
+        let len = 1 + t % 4, base = 5
         for k in 0..<len { c.set(2 + k, base - (k % 2), Palette.terminalBar) }
-        let px = 2 + len, py = base - 1 - (len % 2)
+        let px = 2 + len, py = base - (len % 2)
         c.set(px, py, Palette.terminal)
-        for k in 1...3 where py - k >= 2 {
+        for k in 1...3 where py - k >= 1 {
             c.set(px + k, py - k, Palette.pencil)
             if px + k - 1 > px { c.set(px + k - 1, py - k, Palette.pencilShade) }
         }
-        if py - 4 >= 2, px + 4 <= 9 { c.set(px + 4, py - 4, Palette.eraser) }
+        if py - 4 >= 1, px + 4 <= 9 { c.set(px + 4, py - 4, Palette.eraser) }
     }
 
     // MARK: Holiday props, on the floor in front of the pet's left corner.
@@ -136,10 +139,11 @@ extension SpriteFactory {
         c.set(x + 2, y + 3, Palette.pumpkin)
     }
 
-    /// A little fir with a star and blinking lights.
-    static func fir(_ t: Int, _ c: inout PixelCanvas) {
+    /// A landing lights the star and the bulbs for one beat.
+    static func fir(lit: Bool, _ c: inout PixelCanvas) {
         let x = 5, y = 19
-        c.set(x + 2, y, Palette.candle)
+        if lit { c.sparkle(x + 2, y, Palette.candle, big: true) }
+        c.set(x + 2, y, lit ? Palette.white : Palette.candle)
         c.set(x + 2, y + 1, Palette.fir)
         c.fill(x + 1, y + 2, 3, 1, Palette.fir)
         c.fill(x + 1, y + 3, 3, 1, Palette.firDark)
@@ -149,7 +153,7 @@ extension SpriteFactory {
         c.set(x + 2, y + 7, Palette.trunk)
         let colors = [Palette.rocketRed, Palette.candle, Palette.tealLight, Palette.heartLight]
         for (k, (dx, dy)) in [(1, 2), (3, 3), (0, 4), (2, 5), (4, 4), (3, 6)].enumerated() {
-            c.set(x + dx, y + dy, colors[(k + t) % colors.count])
+            c.set(x + dx, y + dy, lit ? Palette.candle : colors[k % colors.count])
         }
     }
 
@@ -268,6 +272,41 @@ extension SpriteFactory {
             }
         }
         return s
+    }
+
+    /// Reuse the stroke and typing poses, keeping the keyboard and desk props in front.
+    static func deskGesture(_ state: PetState, _ i: Int, _ look: Look, _ props: WorkProps, _ c: inout PixelCanvas) {
+        var s = deskBody(look, props)
+        if state == .hopDesk {
+            s.scarfLift = scarfLift[i]
+            s.dy = [0, 0, 0, 0, -1, -2, -3, -3, -2, -1, 0, 0, 0, 0][i]
+            s.h = [14, 13, 12, 13, 14, 15, 15, 15, 14, 14, 12, 13, 14, 14][i]
+            s.eyes = (5...9).contains(i) ? .happy : i == 10 ? .blink : .open
+            s.mouth = (4...10).contains(i) ? .smile : .flat
+            if look.figure == .lidman, s.freeTop, (4...8).contains(i) { s.crystalLift = 2 }
+            if look.figure == .clip, s.freeTop { s.lean = [0, 0, 1, 2, 2, 1, 0, -1, -2, -2, -1, 1, 0, 0][i] }
+        } else {
+            s = purrPose(i, look)
+            s.by = 25; s.dx = min(1, s.dx)
+            s.headband = props.contains(.headband)
+            if s.headband, s.w > 16 { s.dx = 0 } // Leave two pixels for the knot.
+            if !s.freeTop { s.lean = 0; s.crystalLift = 0; s.crystalX = 0 }
+            // The tool bubble owns the upper left corner.
+            if (2...11).contains(i) { heart(22, 3 - (i - 2) / 3, faded: i >= 10, &c) }
+        }
+        // Raise the smile above the keys, and keep the wire's left eye clear of the tool bubble.
+        if look.figure == .lidman { s.lookY = -2 }
+        if look.figure == .cube, s.h <= 13 { s.lookY = -1 }
+        if look.figure == .clip, !props.isDisjoint(with: [.toolRun, .toolSearch, .toolRead, .toolEdit]) {
+            s.dx = 1
+            s.lean = max(0, s.lean)
+        }
+        c.body(s)
+        let elapsed = state.durations.prefix(i).reduce(0, +) * 1000
+        let beat = TypingScript.starts.lastIndex { $0 <= elapsed } ?? 0
+        var lit: [Int] = []
+        if case .down(let key) = TypingScript.beats[beat].beat { lit = [9 + 2 * key] }
+        desk(&c, props, lit: lit, steam: Int(elapsed / 100) % 3)
     }
 
     static func purr(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {

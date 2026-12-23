@@ -91,6 +91,7 @@ extension PixelCanvas {
             for (x, y) in [(m + 1, eyeTop + 6), (m + 2, eyeTop + 7), (m + 3, eyeTop + 7)] { set(x, y, g) }
             set(m + 4, eyeTop + 7, Palette.capRed)
         }
+        drawScarf(s, at: m)
         if face { clipFace(s, cx: cx, top: m, headroom: headroom) }
     }
 

@@ -89,7 +89,7 @@ public enum Figure: String, CaseIterable, Sendable {
 
 /// Everything about how the pet looks, besides the animation itself.
 /// Things the pet wears because of what's going on: headphones while they're connected, a party hat on
-/// Friday evening. Unlike accessories, LM wears them too.
+/// Friday evening. All three characters wear them.
 public struct LookExtras: OptionSet, Hashable, Sendable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
@@ -104,12 +104,11 @@ public struct Look: Equatable, Hashable, Sendable {
     public var extras: LookExtras = []
     /// Suppress body sway while keeping eyes and keystrokes readable.
     public var reduceMotion = false
-    /// LM always wears his own colors; neither he nor the paperclip wears an accessory (his diamond and its
-    /// top loop take the top). The paperclip takes the color setting like the cube.
+    /// LM keeps his colors. The crystal and wire leave room for a scarf only.
     public init(skin: Skin = .lavender, accessory: Accessory = .none, figure: Figure = .cube) {
         self.figure = figure
         self.skin = figure == .lidman ? .lidman : skin
-        self.accessory = figure == .cube ? accessory : .none
+        self.accessory = figure == .cube || accessory == .scarf ? accessory : .none
     }
     public static let standard = Look()
 
@@ -189,6 +188,7 @@ public enum Palette {
     public static let petalCenter = RGBA(0xF6D365)
     public static let propellerBlue = RGBA(0x3D8BD9)
     public static let lens = RGBA(0x1C1B26)
+    public static let scarfEdge = RGBA(0x913951)
     public static let scarf = RGBA(0xE07A5F)
     public static let scarfStripe = RGBA(0xF2CC8F)
     public static let mustache = RGBA(0x5A3A22)

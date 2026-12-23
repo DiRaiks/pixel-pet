@@ -11,8 +11,20 @@ import Testing
     }
 
     @Test func gentleStatesKeepAnimating() {
-        for state in [PetState.idle, .working, .sleep, .talk, .burrowed, .peekHold] {
+        for state in [PetState.idle, .working, .sleep, .talk] {
             #expect(MotionPolicy.stillFrame(for: state) == nil, "\(state)")
+        }
+    }
+
+    @Test func homeHoldsItsPoseAndDeskGesturesAreSkipped() {
+        for state in [PetState.burrowed, .peekHold, .homeWork, .homeSleep, .homeAlert, .homeQuestion,
+                      .homeMeeting, .homeError, .touchKeyHome] {
+            #expect(MotionPolicy.stillFrame(for: state) == 0)
+        }
+        for state in [PetState.hopDesk, .purrDesk] {
+            #expect(!MotionPolicy.allowsOneShot(state))
+            #expect(ReactionVisibility.dimmed.allows(state))
+            #expect(!ReactionVisibility.hidden.allows(state))
         }
     }
 

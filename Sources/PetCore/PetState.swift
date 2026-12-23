@@ -4,6 +4,8 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
     case idle, hop, wake, working, alert, celebrate, sleep, lowLimit, error, peek, dragged, drop, talk
     /// Home (notch or burrow) states: hidden with glowing eyes, peeking out to stay, diving back in.
     case burrowed, peekHold, dive
+    case homeWork, homeSleep, homeDone, homeAlert, homeQuestion, homeError, homeMeeting
+    case hopDesk, purrDesk
     /// Fidgets and reactions: a yawn and stretch, shy when fussed over, cross when clicked too much,
     /// a somersault for big finished tasks, a roll over its edge.
     case yawn, shy, angry, flip, tumble
@@ -90,6 +92,12 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         case .drop: [40, 40, 40, 40, 90, 60, 60, 70, 70, 80, 90, 200]
         case .talk: Self.repeating(8, 100)
         case .burrowed: Self.repeating(16, 250)
+        case .homeWork: [480, 480, 960, 960, 480, 440, 120, 480]
+        case .homeSleep: [1000]
+        case .homeDone: [920]
+        case .homeAlert, .homeQuestion, .homeError, .homeMeeting: [60, 120, 60, 1420, 120, 1460]
+        case .hopDesk: PetState.hop.millis.map { $0 / 2 }
+        case .purrDesk: PetState.purr.millis.map { $0 / 2 }
         case .peekHold: Self.repeating(10, 125)
         case .dive: Self.repeating(6, 70)
         case .yawn: [400, 120, 120, 150, 700, 120, 90, 90, 160, 400]
@@ -173,6 +181,7 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
     public var loopStart: Int {
         switch self {
         case .error, .lowLimit: 6
+        case .homeAlert, .homeQuestion, .homeError, .homeMeeting: 3
         default: 0
         }
     }
@@ -198,12 +207,13 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
     public var needsAttention: Bool {
         waitWave != nil || self == .error || self == .touchKey || self == .touchKeyHome
             || self == .peekHold || self == .meetingNow
+            || self == .homeAlert || self == .homeQuestion || self == .homeError || self == .homeMeeting
     }
 
     /// One-shots play once and hand control back to the base state.
     public var loops: Bool {
         switch self {
-        case .hop, .wake, .celebrate, .peek, .drop, .dive, .yawn, .shy, .angry, .flip, .tumble, .drip, .melt,
+        case .hopDesk, .purrDesk, .homeDone, .hop, .wake, .celebrate, .peek, .drop, .dive, .yawn, .shy, .angry, .flip, .tumble, .drip, .melt,
              .wave, .questionWave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
              .darkMode, .lightMode,
              .workSip, .workReadLine, .workStretch, .workThink, .workRush, .workExhale, .glanceLeft, .glanceRight, .touchDone,

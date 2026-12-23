@@ -4,8 +4,8 @@ public enum PetClick: Sendable {
 
     public init(visible: PetState, hasParcel: Bool) {
         switch visible {
-        case .alert, .question, .wave, .questionWave: self = .waiting
-        case .meetingSoon, .meetingNow: self = .dismissMeeting
+        case .alert, .question, .wave, .questionWave, .homeAlert, .homeQuestion: self = .waiting
+        case .meetingSoon, .meetingNow, .homeMeeting: self = .dismissMeeting
         case .breakHint, .breakDesk: self = .snoozeBreak
         case .updateArrive, .updateWait, .updateUnpack: self = hasParcel ? .update : .standard
         case .newspaperOpen, .newspaper: self = .news

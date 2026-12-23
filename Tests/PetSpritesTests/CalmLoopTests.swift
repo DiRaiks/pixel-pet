@@ -14,7 +14,9 @@ import PetCore
     /// Look past each entrance. A running timer alone cannot prove that the sprite still changes.
     @Test(arguments: Figure.allCases)
     func everyLoopKeepsMovingAfterItsEntrance(figure: Figure) throws {
-        for state in PetState.allCases where state.loops {
+        // Sleeping inside the burrow deliberately stops the frame timer until the user returns.
+        #expect(PetState.homeSleep.frameCount == 1)
+        for state in PetState.allCases where state.loops && state != .homeSleep {
             var player = PetPlayer(base: state)
             player.advance(by: state.totalDuration)
             let loop = player.settledCue?.state ?? state

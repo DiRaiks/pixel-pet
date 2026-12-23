@@ -7,7 +7,7 @@ import PetCore
     let clip = Look(figure: .clip)
 
     /// The paperclip takes the color setting like the cube, but wears no accessory on its loop.
-    @Test func takesTheColorButNoAccessory() {
+    @Test func takesTheColorButNoHat() {
         let look = Look(skin: .mint, accessory: .crown, figure: .clip)
         #expect(look.skin == .mint)
         #expect(look.accessory == .none)
@@ -31,7 +31,7 @@ import PetCore
         for (i, frame) in SpriteFactory.frames(for: state, look: clip).enumerated() {
             #expect(frame.opaquePixelCount > 60, "\(state) frame \(i) looks empty")
             // Inside the notch hole it is (partly) out of sight, and an error turns it red.
-            guard ![.burrowed, .peek, .dive, .error].contains(state) else { continue }
+            guard ![.burrowed, .homeWork, .homeSleep, .homeDone, .peek, .dive, .error].contains(state) else { continue }
             if state == .screenshot, i == 2 { continue }
             #expect(frame.pixels.contains(Skin.lavender.outline), "\(state) frame \(i) has no outline")
         }

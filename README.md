@@ -80,8 +80,8 @@
 <td><b>Breaks and your week.</b> After an hour without a break, it holds up a steaming mug. On Monday it reads a newspaper: a recap of what your agents did last week.</td>
 </tr>
 <tr>
-<td align="center"><img src="docs/images/home.png" width="120" alt="Eyes glowing in the burrow, then peeking out"></td>
-<td><b>Home in the notch.</b> Drop it anywhere along the top edge of a screen and it goes into the notch. On a display without a notch, it goes into a small burrow. At home only its eyes show. It peeks out when something needs you.</td>
+<td align="center"><img src="docs/images/home.png" width="120" alt="The pet follows work with its eyes and peeks out with a question mark"></td>
+<td><b>Home in the notch.</b> Drop it anywhere along the top edge of a screen and it goes into the notch. On a display without a notch, it goes into a small burrow. Its eyes follow the work, smile when a task finishes and close during sleep. It peeks out with one sign when you’re needed. Look for an exclamation mark for permission, a question mark, a red cross for an error or a clock for a call.</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/images/touch.png" width="120" alt="Holding up a YubiKey, then a check mark"></td>
@@ -221,6 +221,9 @@ The states are in priority order: a higher one wins.
 
 Two things come before all of these: a YubiKey waiting for a touch, and a file held over the cube. A call that is about to start comes right after Question.
 
+<p><img src="docs/images/desk-gestures.png" width="100" alt="The cube responds to a stroke and a click while continuing to type"><br>
+During work, petting gets a short purr and clicking gets a small hop. The keys keep moving.</p>
+
 The cube also plays short one-time animations:
 
 | <img src="docs/images/celebrate.png" width="80" alt=""> | <img src="docs/images/flip.png" width="80" alt=""> | <img src="docs/images/hop.png" width="80" alt=""> | <img src="docs/images/dragged.png" width="80" alt=""> |
@@ -235,7 +238,7 @@ The cube also plays short one-time animations:
 | <img src="docs/images/hookah.png" width="80" alt=""> | <img src="docs/images/wave.png" width="80" alt=""> | <img src="docs/images/launch.png" width="80" alt=""> | <img src="docs/images/purr.png" width="80" alt=""> |
 | A hookah break | One wave after a minute with the original “!” or “?”. Enable repeated alerts for another wave every 45 seconds. | An agent's `git push` succeeded: a rocket | Petted: move the cursor back and forth over it |
 | <img src="docs/images/sneeze.png" width="80" alt=""> | <img src="docs/images/pumpkin.png" width="80" alt=""> | <img src="docs/images/fir.png" width="80" alt=""> | <img src="docs/images/late-night-candle.png" width="80" alt=""> |
-| Idle: a sneeze | October 25–31: a jack-o'-lantern | December 20 – January 7: a small fir tree | Every third night: a candle instead of the lamp, burning down by morning |
+| Idle: a sneeze | October 25–31: a jack-o'-lantern | December 20 – January 7: the fir tree lights up when the pet lands a hop | Every third night: a candle instead of the lamp, burning down by morning |
 
 - When you plug in the charger, the tired cube shows a lightning bolt.
 - About one in four idle animations is a hookah break. About one in three big finished tasks is also followed by one. About one hookah break in four ends in one big cloud instead of smoke rings. Turn them off with "Hookah breaks" in Settings.
@@ -400,7 +403,7 @@ It reads these while the setting is on. It shows them only when no agent works a
 3. Twelve minutes later, the longest task finishes. Its block flashes green, and the cube does a somersault.
 4. You go to lunch. With nothing running, the cube falls asleep in its nightcap. When you come back, it stretches. If a task starts or needs your attention, the cube shows that right away.
 
-**Busy day, no distractions.** Press ⌃⌥P. The cube goes into the notch and stays there. Only an error brings it out. Press ⌃⌥P again: it stays home, but peeks out for alerts again. To bring it back to the desk, drag it out or use "Let out on the desk" in the menu.
+**Busy day, no distractions.** Press ⌃⌥P. The cube goes into the notch and stays there. Only an error or a YubiKey touch request brings it out. Press ⌃⌥P again: it stays home, but peeks out for alerts again. To bring it back to the desk, drag it out or use "Let out on the desk" in the menu.
 
 **Limits in the terminal.** If you have no statusline of your own, connecting adds one for terminal sessions. It sends data to the pet and prints a short line:
 
@@ -432,13 +435,14 @@ The log has only the start of session ids, project folder names and event names.
 |---|---|
 | Click the cube | It hops and opens the [status panel](#status-panel) |
 | Right-click | Opens the menu (the same as the menu-bar menu) |
-| Drag | Moves the cube. A quick flick throws it across the screen |
+| Drag | The pet looks where you drag it. A quick flick throws it across the screen |
+| Hover over an idle burrow | After a short pause its eyes follow the cursor when desktop reactions are on |
 | Drop anywhere along the top edge of a screen | It moves into the notch, or into the burrow at the top center |
 | Drag it out of home | A short pull is enough. It goes back in only if you let go where it was |
 | Drop a file on it | It swallows the file and the question card opens with it attached ([ask about a file](#ask-and-translate)) |
 | Press and hold it | With listening on, it listens to the mic until you let go. The words go to a card ([speak instead of typing](#ask-and-translate)) |
 | Hover over it for 2 s | It gets shy, at most once a minute. Only when it is idle on the desk, "Desktop reactions" is on and no card is open |
-| Move the cursor back and forth over it | It purrs |
+| Move the cursor back and forth over it | It purrs. At work, a stroke or click keeps the keyboard visible |
 | Click it 5 times in 3 s | It gets angry |
 | Click it while it holds up the mug | "Later": the break reminder comes back in 15 minutes |
 | Click it while it reads the newspaper | Opens the weekly recap |
@@ -478,7 +482,7 @@ Open **Settings** from the menu with ⌘,. Changes apply immediately. **Revert c
 
 | Section | What you can change |
 |---|---|
-| **Appearance** | Preview Rest, Work or Sleep at desktop size (×2 to ×6). Click the preview for a hop. The cube keeps its color and accessory when you switch characters. LM has a fixed look. The paperclip has a separate color and wears no accessory. The landscape stays in the preview. |
+| **Appearance** | Preview Rest, Work or Sleep at desktop size (×2 to ×6). Click the preview for a hop. The cube keeps its color and accessory when you switch characters. LM keeps his colors. The paperclip has a separate color. You can give each character a scarf independently. The landscape stays in the preview. |
 | **Behavior** | Animation pace, repeating alerts, fewer details at ×2, sleep delay, cursor and window reactions, Mac signals, activity and hookah breaks. |
 | **Agents** | Connect Claude Code hooks and its terminal status line, choose where to answer, follow Codex, show paths, pick a limit meter and choose how to check Claude limits. |
 | **Notifications** | Agent banners, Do Not Disturb (⌃⌥P), YubiKey hints and banners, call reminders, breaks and the Monday newspaper. |

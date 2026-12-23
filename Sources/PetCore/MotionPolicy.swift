@@ -4,6 +4,7 @@ public enum MotionPolicy {
     /// States whose animation is mostly movement hold one telling frame instead.
     public static func stillFrame(for state: PetState) -> Int? {
         switch state {
+        case .burrowed, .homeWork, .homeSleep, .peekHold, .homeAlert, .homeQuestion, .homeError, .homeMeeting: 0
         case .alert, .alertWait: 0        // wide eyes and the "!"
         case .error: 6        // dizzy: spiral eyes, stars
         case .dragged: 0      // hanging under the cursor, no swing
@@ -30,7 +31,7 @@ public enum MotionPolicy {
     /// One-shots that are pure movement are skipped altogether.
     public static func allowsOneShot(_ state: PetState) -> Bool {
         switch state {
-        case .hop, .wake, .celebrate, .drop, .dive, .peek, .flip, .tumble, .drip, .melt, .yawn, .shy, .angry,
+        case .hopDesk, .purrDesk, .hop, .wake, .celebrate, .drop, .dive, .peek, .flip, .tumble, .drip, .melt, .yawn, .shy, .angry,
              .wave, .questionWave, .launch, .purr, .sneeze, .headphonesOn, .headphonesOff, .batteryFull, .screenshot,
              .darkMode, .lightMode,
              .workSip, .workReadLine, .workStretch, .workThink, .workRush, .workExhale, .glanceLeft, .glanceRight, .touchDone,
@@ -89,7 +90,7 @@ public enum ReactionVisibility: Sendable {
             switch shot {
             case .wave, .questionWave: repeatAlerts
             case .touchDone, .swallow, .shakeHead, .listenIn, .listenOut,
-                 .hop, .purr, .angry, .drop, .dive, .thrown, .splatLeft, .splatRight: true
+                 .hop, .purr, .hopDesk, .purrDesk, .angry, .drop, .dive, .thrown, .splatLeft, .splatRight: true
             default: false
             }
         }

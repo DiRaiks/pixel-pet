@@ -13,6 +13,7 @@ struct BodyStyle {
     var shadow = true
     var skin = Skin.lavender
     var accessory = Accessory.none
+    var scarfLift = 0
     var blush = 2
     var brow: Brow?
     /// Highlight drifts down a pixel on the in-breath: breathing without moving the outline.
@@ -130,6 +131,41 @@ extension PixelCanvas {
         return BodyFrame(x0: x0, y0: y0, cx: cx)
     }
 
+    /// Draw on the local canvas so the knot stays attached through stretches and rotations.
+    /// The face and anything held in front of the body get the final pixels.
+    mutating func drawScarf(_ s: BodyStyle, at m: Int) {
+        guard s.accessory == .scarf, s.h >= 6 else { return }
+        let edge = Palette.scarfEdge, red = Palette.scarf, gold = Palette.scarfStripe
+        let cx = m + s.w / 2, right = m + s.w - 1
+        let knot = min(right - 1, cx + 4)
+        let y = m + s.h - (s.figure == .clip ? 4 : 2)
+        switch s.figure {
+        case .cube:
+            fill(m, y, s.w, 1, red)
+            fill(m + 1, y + 1, s.w - 2, 1, edge)
+            for x in stride(from: m + 1, to: right, by: 3) { set(x, y, gold) }
+        case .lidman:
+            let radius = min(6, s.w / 2)
+            for x in (cx - radius)..<(cx + radius) {
+                let row = (cx - 4..<cx + 4).contains(x) ? y : y - 1
+                set(x, row, red); set(x, row + 1, edge)
+            }
+            set(cx - 3, y, gold)
+        case .clip:
+            fill(knot - 1, y - 1, 3, 3, edge)
+            fill(knot, y - 1, 2, 2, red)
+        }
+        fill(knot - 1, y - 1, 2, 2, red)
+        set(knot, y - 1, gold)
+        // Fold the end in at the edge of the agent column and beside the home mark.
+        let limit = (s.inHole ? 22 : 26) - (s.cx + s.dx - s.w / 2) + m
+        for i in 1...4 where knot + i <= limit {
+            let row = y + i * (1 - s.scarfLift) / 4
+            set(knot + i, row, i == 3 ? gold : red)
+            set(knot + i, row + 1, edge)
+        }
+    }
+
     private mutating func drawCube(_ s: BodyStyle, at m: Int, face: Bool) {
         let k = s.skin, w = s.w, h = s.h, hl = s.highlightShift
         // The highlight's lower row stays above the eyes: breathing down onto the eye row smeared the left eye.
@@ -150,6 +186,7 @@ extension PixelCanvas {
                 set(m + x, m + y, color)
             }
         }
+        drawScarf(s, at: m)
         let cx = m + w / 2 + s.lookX
         let ey = m + max(3, jsRound(Double(h) * 0.3)) + s.lookY
         if face {
@@ -246,11 +283,7 @@ extension PixelCanvas {
             for x in [cx - 5, cx + 1] { fill(x, ey - 1, 4, 3, Palette.lens); set(x + 1, ey - 1, Palette.white) }
             fill(cx - 1, ey - 1, 2, 1, Palette.lens)
             set(left + 1, ey - 1, Palette.lens); set(right - 1, ey - 1, Palette.lens)
-        case .scarf:
-            fill(left, top + h - 5, w, 2, Palette.scarf)
-            for x in stride(from: left + 1, to: right, by: 3) { set(x, top + h - 5, Palette.scarfStripe) }
-            fill(right - 3, top + h - 3, 2, 3, Palette.scarf)
-            set(right - 3, top + h - 1, Palette.scarfStripe)
+        case .scarf: break // Drawn under the face on all three figures.
         case .mustache:
             // Handlebar: a thick bar under the nose, the ends curling up.
             let my = ey + 3, color = Palette.mustache
@@ -337,6 +370,7 @@ extension PixelCanvas {
                 set(m + x + s.crystalX, m + y - shift, color)
             }
         }
+        drawScarf(s, at: m)
         let cx = m + w / 2 + s.lookX
         let ey = m + Self.lidEyeRow(h) + s.lookY
         if face { lidManFace(s, cx: cx, ey: ey, bottom: m + h) }

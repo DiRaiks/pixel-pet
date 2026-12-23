@@ -8,7 +8,7 @@ struct AppearanceSettings: View {
     @Environment(\.colorScheme) private var scheme
 
     private var look: Look {
-        Look.resolve(skin: model.selectedSkin, accessory: model.accessory, figure: model.figure, on: Date())
+        Look.resolve(skin: model.selectedSkin, accessory: model.selectedAccessory, figure: model.figure, on: Date())
     }
 
     var body: some View {
@@ -37,11 +37,7 @@ struct AppearanceSettings: View {
                 }
                 .pickerStyle(.segmented).frame(width: 246)
             }
-            if model.figure == Figure.lidman.rawValue {
-                SettingRow(L("Color and accessory", "Цвет и аксессуар")) {
-                    Text(L("LM has a fixed look", "У LM свой образ")).foregroundStyle(.secondary)
-                }
-            } else {
+            if model.figure != Figure.lidman.rawValue {
                 SettingRow(L("Color", "Цвет"), Choices.skins.first { $0.name == model.selectedSkin }?.title) {
                     HStack(spacing: 5) {
                         ForEach(Choices.skins, id: \.name) { choice in
@@ -51,16 +47,12 @@ struct AppearanceSettings: View {
                         }
                     }
                 }
-                if model.figure == Figure.cube.rawValue {
-                    SettingRow(L("Accessory", "Аксессуар")) {
-                        Picker(L("Accessory", "Аксессуар"), selection: $model.accessory) {
-                            ForEach(Choices.accessories, id: \.name) { Text($0.title).tag($0.name) }
-                        }
-                    }
-                } else {
-                    SettingRow(L("Accessory", "Аксессуар")) {
-                        Text(L("The paperclip wears none", "Скрепка без аксессуаров")).foregroundStyle(.secondary)
-                    }
+            }
+            SettingRow(L("Accessory", "Аксессуар")) {
+                Picker(L("Accessory", "Аксессуар"), selection: $model.selectedAccessory) {
+                    ForEach(Choices.accessories.filter {
+                        model.figure == Figure.cube.rawValue || $0.name == "none" || $0.name == "scarf"
+                    }, id: \.name) { Text($0.title).tag($0.name) }
                 }
             }
             SettingRow(L("Size", "Размер")) {
@@ -145,7 +137,7 @@ private struct PreviewActor: View {
             guard playback.animate else { return }
             if playback.playID != playedID {
                 playedID = playback.playID
-                player.play(.hop)
+                player.play(PetState.hop.atDesk(over: pose))
             }
             while !Task.isCancelled {
                 let elapsed = player.timeToNextFrame

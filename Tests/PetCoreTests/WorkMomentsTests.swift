@@ -101,9 +101,23 @@ import Testing
         #expect(!WorkMoments.noticeable(old: [], new: []))
     }
 
+    @Test func deskFeedbackIsBriefAndInterruptible() {
+        for (gesture, desk, duration) in [(PetState.hop, PetState.hopDesk, 0.64), (.purr, .purrDesk, 1.2)] {
+            #expect(gesture.atDesk(over: .working) == desk)
+            #expect(gesture.atDesk(over: .idle) == gesture)
+            #expect(abs(desk.totalDuration - duration) < 0.001)
+            var pet = PetPlayer(base: .working)
+            pet.react(desk, reduceMotion: false)
+            pet.advance(by: duration / 2)
+            #expect(pet.state == desk)
+            pet.setBase(.question)
+            #expect(pet.state == .question)
+        }
+    }
+
     @Test func deskStatesAreTheKeyboardFamily() {
         let desk: Set<PetState> = [.working, .workSip, .workReadLine, .workStretch, .workThink, .workRush, .workExhale, .glanceLeft, .glanceRight,
-                                   .spawnDesk, .recallDesk]
+                                   .spawnDesk, .recallDesk, .hopDesk, .purrDesk]
         #expect(Set(PetState.allCases.filter(\.isAtDesk)) == desk)
         for state in desk where state != .working {
             #expect(!state.loops)

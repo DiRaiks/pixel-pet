@@ -72,6 +72,7 @@ public struct PetPlayer: Sendable {
         if shot == .celebrate || shot == .flip {
             if oneShot == .celebrate || oneShot == .flip || heldCue?.state == .celebrate { return false }
         }
+        if oneShot == .homeDone { return false }
         if shot == .peek, oneShot == .peek || heldCue?.state == .peekHold { return false }
         if reduceMotion, !MotionPolicy.allowsOneShot(shot) {
             guard let cue = MotionPolicy.cue(for: shot) else { return false }
@@ -79,6 +80,14 @@ public struct PetPlayer: Sendable {
         } else {
             play(shot)
         }
+        return true
+    }
+
+    /// Check again at the end of a throw. The user may have received a request in flight.
+    @discardableResult
+    public mutating func playMovement(_ shot: PetState, reduceMotion: Bool) -> Bool {
+        guard !reduceMotion, !base.needsAttention else { return false }
+        play(shot)
         return true
     }
 

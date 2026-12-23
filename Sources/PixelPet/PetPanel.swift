@@ -53,6 +53,7 @@ final class PetView: NSView {
     var onHoldEnded: (() -> Void)?
     private var holdTimer: DispatchWorkItem?
     private var holding = false
+    var onDragDirection: ((Int) -> Void)?
     var onDragBegan: (() -> Void)?
     /// Release velocity, and whether the pet was shaken on the way.
     var onDragEnded: ((PetPoint, Bool) -> Void)?
@@ -200,6 +201,8 @@ final class PetView: NSView {
         pressed = false
         holdTimer?.cancel()
         if !wasDragging { onDragBegan?() }
+        let dx = mouse.x - grabOffset.x - window.frame.minX
+        if abs(dx) >= 1 { onDragDirection?(dx > 0 ? 1 : -1) }
         window.setFrameOrigin(NSPoint(x: mouse.x - grabOffset.x, y: mouse.y - grabOffset.y))
     }
 

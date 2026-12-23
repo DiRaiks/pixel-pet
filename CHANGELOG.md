@@ -5,9 +5,13 @@ The project was built in milestones. Each milestone was merged into `main` after
 ## Unreleased
 
 ### Fixed
+- **Moving the pet.** Diving home, dropping onto the desk and landing after a throw keep active requests and call reminders visible and clickable. The tool bubble clears the fifth Codex block.
 - **Usage limits.** Slight differences in the reset time could leave an old percentage on the card even after a refresh. Both periods now accept updated usage for the same window.
 
 ### Changed
+- **Home.** The eyes follow work, smile briefly on completion and close during sleep. The pet leans out with a single sign for a permission, question, error or imminent call. Hovering over an idle burrow draws its gaze.
+- **Interaction.** A stroke or click at work gets a brief reaction with the keyboard still visible. The pet looks in the direction of a drag. The cube squashes on landing, LM’s diamond bobs and the paperclip flexes.
+- **Appearance.** Each character remembers its own scarf. The loose end follows jumps and the winter tree lights up on landing.
 - **Workday.** The pet starts typing as soon as work interrupts an idle gesture. It reads a line before the mug arrives and takes a breath after half an hour of work. Pauses during long tasks are further apart.
 - **Breaks.** The keyboard stays visible under the break reminder while an agent works. After five minutes away the pet skips idle gestures. Returning from sleep gets one stretch, even when the break timer also notices the return.
 - **Character animations.** The cube gives a small nod as it types and bounces on landing. LM follows his diamond, and the paperclip bends and springs back. Each reacts differently to petting. Sparks and hearts stay clear of both agent columns.

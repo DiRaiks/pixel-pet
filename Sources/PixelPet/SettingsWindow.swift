@@ -47,7 +47,19 @@ final class SettingsModel {
         }
     }
     var accessory = "none" { didSet { if !loading, accessory != oldValue { applyLook() } } }
-    private func applyLook() { pet.setLook(skin: skin, clipSkin: clipSkin, accessory: accessory, figure: figure) }
+    var scarfFigures: Set<String> = [] { didSet { if !loading, scarfFigures != oldValue { applyLook() } } }
+    var selectedAccessory: String {
+        get { figure == Figure.cube.rawValue ? accessory : scarfFigures.contains(figure) ? "scarf" : "none" }
+        set {
+            if figure == Figure.cube.rawValue { accessory = newValue }
+            else if newValue == "scarf" { scarfFigures.insert(figure) }
+            else { scarfFigures.remove(figure) }
+        }
+    }
+
+    private func applyLook() {
+        pet.setLook(skin: skin, clipSkin: clipSkin, accessory: accessory, figure: figure, scarfFigures: scarfFigures)
+    }
     var animationPace = AnimationPace.normal { didSet { update { $0.animationPace = animationPace } } }
     var repeatAlerts = false { didSet { update { $0.repeatAlerts = repeatAlerts } } }
     var simplifySmall = false { didSet { update { $0.simplifySmall = simplifySmall } } }
@@ -222,6 +234,7 @@ final class SettingsModel {
         sessionPaths = c.sessionPaths
         meterSource = c.meterSource
         automaticClaudeChecks = c.automaticClaudeChecks
+        scarfFigures = c.scarfFigures
         accessory = c.accessory == Look.daily ? c.accessory : (Accessory(rawValue: c.accessory) ?? .none).rawValue
         logEvents = c.logEvents
         watchCodex = c.watchCodex
@@ -426,7 +439,7 @@ extension SettingsModel {
             return SettingChange(changed: { $0[keyPath: key] != value }, restore: { $0[keyPath: key] = value })
         }
         original = [
-            .appearance: [remember(\.figure), remember(\.skin), remember(\.clipSkin), remember(\.accessory), remember(\.scale)],
+            .appearance: [remember(\.figure), remember(\.skin), remember(\.clipSkin), remember(\.accessory), remember(\.scarfFigures), remember(\.scale)],
             .behavior: [remember(\.animationPace), remember(\.repeatAlerts), remember(\.simplifySmall), remember(\.sleepAfterMinutes),
                         remember(\.desktopReactions), remember(\.macReactions), remember(\.activityReactions), remember(\.hookah)],
             .agents: [remember(\.automaticClaudeChecks), remember(\.sessionPaths), remember(\.meterSource),

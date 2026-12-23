@@ -173,7 +173,11 @@ enum ReadmeExport {
             ("shy", [Clip(state: .shy), rest]),
             ("angry", [Clip(state: .angry), rest]),
             ("talk", [Clip(state: .talk, seconds: 1.6)]),
-            ("home", [Clip(state: .burrowed, seconds: 2, menuBar: true), Clip(state: .peekHold, seconds: 2.5, menuBar: true)]),
+            ("home", [Clip(state: .burrowed, seconds: 1.2, menuBar: true), Clip(state: .homeWork, seconds: 2.5, menuBar: true),
+                      Clip(state: .homeQuestion, seconds: 2, menuBar: true), Clip(state: .homeWork, seconds: 1, menuBar: true),
+                      Clip(state: .homeDone, menuBar: true), Clip(state: .homeSleep, seconds: 1.5, menuBar: true)]),
+            ("desk-gestures", [Clip(state: .working, seconds: 1.0, cubes: work), Clip(state: .purrDesk, cubes: work),
+                               Clip(state: .working, seconds: 1.0, cubes: work), Clip(state: .hopDesk, cubes: work)]),
             ("touch", [Clip(state: .idle, seconds: 0.6), Clip(state: .touchKey, seconds: 2.4), Clip(state: .touchDone),
                        Clip(state: .idle, seconds: 0.6)]),
             ("question", [Clip(state: .question, seconds: PetState.question.totalDuration + PetState.questionWait.totalDuration)]),
@@ -255,7 +259,9 @@ enum ReadmeExport {
                   to: directory.appendingPathComponent("tool-\(name).png"))
         }
         for (name, prop) in [("pumpkin", WorkProps.pumpkin), ("fir", .fir)] {
-            write(render([Clip(state: .idle, seconds: 3.0, props: prop)], scale: 6),
+            var scene = [Clip(state: .idle, seconds: 3.0, props: prop)]
+            if prop == .fir { scene.append(Clip(state: .hop, props: prop)) }
+            write(render(scene, scale: 6),
                   to: directory.appendingPathComponent("\(name).png"))
         }
         // Reactions to the Mac.

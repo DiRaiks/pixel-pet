@@ -67,8 +67,9 @@ public struct PetConfig: Codable, Equatable, Sendable {
     /// Look: color skin and an optional accessory (see PetSprites `Skin` / `Accessory`).
     public var skin = "lavender"
     public var accessory = "none"
-    /// The character: "cube", "lidman" (LM, which keeps its own colors and wears no accessory) or "clip" (the
-    /// paperclip, in the chosen color, with no accessory).
+    /// Remember the scarf separately so switching characters never replaces the cube's hat.
+    public var scarfFigures: Set<String> = []
+    public var activeAccessory: String { figure == "cube" ? accessory : scarfFigures.contains(figure) ? "scarf" : "none" }
     public var figure = "cube"
     /// Older versions shared a color. Until the first paperclip color choice, keep using that color.
     public var clipSkin: String?
@@ -139,6 +140,7 @@ public struct PetConfig: Codable, Equatable, Sendable {
         skin = try c.decodeIfPresent(String.self, forKey: .skin) ?? "lavender"
         accessory = try c.decodeIfPresent(String.self, forKey: .accessory) ?? "none"
         figure = try c.decodeIfPresent(String.self, forKey: .figure) ?? "cube"
+        scarfFigures = (try? c.decode(Set<String>.self, forKey: .scarfFigures)) ?? []
         clipSkin = try? c.decode(String.self, forKey: .clipSkin)
         animationPace = (try? c.decode(AnimationPace.self, forKey: .animationPace)) ?? .normal
         repeatAlerts = (try? c.decode(Bool.self, forKey: .repeatAlerts)) ?? false

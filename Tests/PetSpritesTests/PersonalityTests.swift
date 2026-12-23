@@ -18,17 +18,29 @@ import Testing
         return mask
     }()
 
+    @Test func allToolsLeaveTheFifthBlockClear() {
+        for tool in [WorkProps.toolRun, .toolRead, .toolEdit, .toolSearch] {
+            for state in [PetState.working, .hopDesk, .purrDesk] {
+                for frame in SpriteFactory.frames(for: state, agentCubes: false, props: tool) {
+                    let overlaps = Self.occupied.contains { frame.pixels[$0] != nil }
+                    #expect(!overlaps)
+                }
+            }
+        }
+    }
+
     @Test(arguments: Figure.allCases)
     func reactionsLeaveBothColumnsClear(figure: Figure) {
-        var looks = (figure == .cube ? Accessory.allCases : [.none]).map { Look(accessory: $0, figure: figure) }
+        var looks = (figure == .cube ? Accessory.allCases : [.none, .scarf]).map { Look(accessory: $0, figure: figure) }
         for extra in [LookExtras.headphones, .partyHat] {
             var look = Look(figure: figure)
             look.extras = extra
             looks.append(look)
         }
         for look in looks {
-            for state in [PetState.celebrate, .purr, .wake, .workReadLine, .workExhale, .breakHint, .breakDesk] {
-                let props: WorkProps = state == .workExhale ? [.mug, .headband] : []
+            for state in [PetState.celebrate, .purr, .wake, .workReadLine, .workExhale, .breakHint, .breakDesk, .purrDesk, .hopDesk, .drop, .dragged] {
+                let props: WorkProps = state == .workExhale ? [.mug, .headband]
+                    : state == .purrDesk || state == .hopDesk ? [.mug, .headband, .toolRun] : []
                 let frames = SpriteFactory.frames(for: state, agentCubes: false, look: look, props: props)
                 let clashes = frames.indices.filter { i in Self.occupied.contains { frames[i].pixels[$0] != nil } }
                 #expect(clashes.isEmpty, "\(state) \(look.accessory) \(look.extras) frames \(clashes)")

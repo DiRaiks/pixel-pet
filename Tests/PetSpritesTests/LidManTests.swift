@@ -7,7 +7,7 @@ import PetCore
     let lm = Look(figure: .lidman)
 
     /// LM wears his own aqua and nothing on his diamond, whatever the color and accessory settings say.
-    @Test func keepsHisOwnColorsAndNoAccessory() {
+    @Test func keepsHisOwnColorsAndNoHat() {
         let look = Look(skin: .peach, accessory: .crown, figure: .lidman)
         #expect(look.skin == .lidman)
         #expect(look.accessory == .none)
@@ -38,7 +38,7 @@ import PetCore
         for (i, frame) in SpriteFactory.frames(for: state, look: lm).enumerated() {
             #expect(frame.opaquePixelCount > 100, "\(state) frame \(i) looks empty")
             // Inside the notch hole he is (partly) out of sight, and an error turns him red.
-            guard ![.burrowed, .peek, .dive, .error].contains(state) else { continue }
+            guard ![.burrowed, .homeWork, .homeSleep, .homeDone, .peek, .dive, .error].contains(state) else { continue }
             // The screenshot flash whitens the whole frame on purpose.
             if state == .screenshot, i == 2 { continue }
             #expect(frame.pixels.contains(Skin.lidman.outline), "\(state) frame \(i) has no outline")

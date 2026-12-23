@@ -54,7 +54,7 @@ final class SpriteLibrary {
         let list = frames[state]!
         let i = min(index, list.count - 1)
         let base = list[i]
-        let gaze = state == .idle ? gaze : nil
+        let gaze = state == .idle || state == .burrowed || state == .dragged ? gaze : nil
         // Desk props at the desk; holiday props stand by the pet wherever it's on the floor.
         // The layout badge carries its codes in the props.
         let props = state.isAtDesk ? props.subtracting(.layoutBits)

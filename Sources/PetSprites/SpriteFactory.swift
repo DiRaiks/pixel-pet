@@ -18,7 +18,7 @@ public enum SpriteFactory {
     public static func frame(for state: PetState, index i: Int, agentCubes: Bool = true, gaze: Gaze? = nil,
                              look: Look = .standard, props: WorkProps = []) -> PixelCanvas {
         var c = PixelCanvas()
-        draw(state, frame: i, cubes: agentCubes, gaze: state == .idle ? gaze : nil, look: look, props: props, on: &c)
+        draw(state, frame: i, cubes: agentCubes, gaze: gaze, look: look, props: props, on: &c)
         return c
     }
 
@@ -47,6 +47,7 @@ public enum SpriteFactory {
         switch state {
         case .idle: idle(i, look, gaze, &c)
         case .hop: hopFrame(i, look, &c)
+        case .hopDesk, .purrDesk: deskGesture(state, i, look, props, &c)
         case .wake: wake(i, look, &c)
         case .working: working(i, cubes, look, props, &c)
         case .workSip: workSip(i, look, props, &c)
@@ -109,10 +110,12 @@ public enum SpriteFactory {
         case .lowLimit: lowLimit(i, look, &c)
         case .error: error(i, cubes, look, &c)
         case .peek: peek(i, cubes, look, &c)
-        case .burrowed: burrowed(i, cubes, &c)
+        case .burrowed: burrowed(i, cubes, gaze, &c)
+        case .homeWork, .homeSleep, .homeDone: homeEyes(state, i, cubes, &c)
+        case .homeAlert, .homeQuestion, .homeError, .homeMeeting: homeSignal(state, i, cubes, look, &c)
         case .peekHold: peekHold(i, cubes, look, &c)
         case .dive: dive(i, cubes, look, &c)
-        case .dragged: dragged(i, look, &c)
+        case .dragged: dragged(i, look, gaze, &c)
         case .drop: drop(i, look, &c)
         case .talk: talk(i, look, &c)
         case .yawn: yawn(i, look, &c)
@@ -186,6 +189,9 @@ public enum SpriteFactory {
         c.body(s)
     }
 
+    /// Trail the ascent, flick up on impact, then fall back against the body.
+    static let scarfLift = [0, 0, 1, 0, -1, -1, -1, 0, 1, 2, 3, 2, 1, 0]
+
     static func hopFrame(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
         let (w, h, dy) = hop[i]
         var s = BodyStyle(look: look)
@@ -193,6 +199,7 @@ public enum SpriteFactory {
         s.eyes = i == 1 || i == 2 ? .half : i == 10 ? .squeeze : .open
         s.lookY = dy < -2 ? -1 : 0
         s.mouth = dy < 0 ? .open : .flat
+        s.scarfLift = scarfLift[i]
         c.body(s)
     }
 
@@ -670,13 +677,13 @@ public enum SpriteFactory {
     }
 
     /// Hidden at home: only two glowing eyes in the dark, glancing around and blinking now and then.
-    static func burrowed(_ i: Int, _ props: Bool, _ c: inout PixelCanvas) {
-        let look = (4...6).contains(i) ? -1 : (12...13).contains(i) ? 1 : 0
+    static func burrowed(_ i: Int, _ props: Bool, _ gaze: Gaze?, _ c: inout PixelCanvas) {
+        let look = gaze?.x ?? ((4...6).contains(i) ? -1 : (12...13).contains(i) ? 1 : 0)
         drawHole(&c, props: props)
         c.eyes(16 + look, 1, i == 10 ? .glowBlink : .glow)
     }
 
-    /// Half out of the hole, watching: used while an agent waits or something failed.
+    /// Generic still peek for a reduced-motion greeting.
     static func peekHold(_ i: Int, _ props: Bool, _ look: Look, _ c: inout PixelCanvas) {
         let looks = [-1, -1, -1, 0, 1, 1, 1, 0, 0, 0]
         home(&c, look: look, by: 16, lookX: looks[i], eyes: i == 8 ? .blink : .wide, props: props, glow: .glow)
@@ -713,7 +720,7 @@ public enum SpriteFactory {
     }
 
     /// The black hole: the hardware notch, or the burrow drawn on screens without one.
-    private static func drawHole(_ c: inout PixelCanvas, props: Bool) {
+    static func drawHole(_ c: inout PixelCanvas, props: Bool) {
         c.fill(5, 0, 22, 5, Palette.notch)
         c.fill(6, 5, 20, 1, Palette.notch)
         if props {
@@ -722,25 +729,36 @@ public enum SpriteFactory {
         }
     }
 
-    /// Held by the middle: dangles a little and swings, nothing drawn over its head.
-    static func dragged(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
+    /// Follow the drag with the eyes. Let the crystal trail and the wire flex.
+    static func dragged(_ i: Int, _ look: Look, _ gaze: Gaze?, _ c: inout PixelCanvas) {
         var s = BodyStyle(look: look)
-        s.w = 14; s.h = 17; s.by = 23
-        s.dx = jsRound(sin(Double(i) / 10 * .pi * 2) * 1.4)
-        s.eyes = .wide; s.mouth = .open
+        s.w = 14; s.h = 17; s.by = 23; s.shadow = false
+        let dx = look.reduceMotion ? 0 : (gaze?.x ?? 0)
+        s.lookX = dx; s.lookY = -1; s.mouth = .tiny
+        switch look.figure {
+        case .cube: s.dx = dx
+        case .lidman: if s.freeTop { s.crystalX = -dx; s.crystalLift = abs(dx) }
+        case .clip: if s.freeTop { s.lean = dx }
+        }
+        if i == 8 && !look.reduceMotion { s.eyes = .blink }
         c.body(s)
     }
 
-    /// Let go: falls, squashes flat, then wobbles like jelly with bounces that die down.
+    /// The body settles first, then the crystal or wire catches up.
     static func drop(_ i: Int, _ look: Look, _ c: inout PixelCanvas) {
-        let keys = [(14, 16, -9), (14, 17, -6), (14, 17, -3), (14, 16, -1), (22, 8, 0), (12, 18, -2),
-                    (19, 11, 0), (14, 16, -1), (17, 12, 0), (15, 15, 0), (16, 13, 0), (16, 14, 0)]
-        let (w, h, dy) = keys[i]
         var s = BodyStyle(look: look)
-        s.w = w; s.h = h; s.dy = dy
-        s.eyes = i == 4 ? .squeeze : i < 4 ? .wide : .open
-        s.mouth = i < 5 ? .open : .smile
-        s.blush = i >= 6 ? 2 : 0
+        s.dy = [-9, -6, -3, -1, 0, -1, 0, 0, 0, 0, 0, 0][i]
+        s.h = [16, 16, 16, 15, 11, 16, 13, 15, 14, 14, 14, 14][i]
+        s.scarfLift = [1, 2, 3, 3, 2, 1, 0, 1, 0, 0, 0, 0][i]
+        s.eyes = i == 4 ? .squeeze : i < 4 ? .wide : i < 8 ? .happy : .open
+        s.mouth = i < 5 ? .tiny : .smile
+        switch look.figure {
+        case .cube:
+            s.w = [14, 14, 14, 15, 19, 15, 17, 16, 16, 16, 16, 16][i]
+            if s.wideAccessory { s.w = min(16, s.w) }
+        case .lidman: if s.freeTop { s.crystalLift = [0, 0, 0, 0, 3, 1, 0, 2, 1, 0, 0, 0][i] }
+        case .clip: if s.freeTop { s.lean = [-1, -1, 0, 1, 3, 1, -2, -1, 1, 0, 0, 0][i] }
+        }
         c.body(s)
     }
 

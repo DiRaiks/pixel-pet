@@ -46,7 +46,7 @@ import Testing
     }
 
     @Test func questionsPeekOutFromHomeLikeAlerts() {
-        #expect(PetBrain.homeState(for: .question, doNotDisturb: false) == .peekHold)
+        #expect(PetBrain.homeState(for: .question, doNotDisturb: false) == .homeQuestion)
         #expect(PetBrain.homeState(for: .question, doNotDisturb: true) == .burrowed)
     }
 }

@@ -96,30 +96,85 @@ import Testing
 }
 
 @Suite struct HomeBrainTests {
-    @Test func quietHomeStaysBurrowed() {
-        for state in [PetState.idle, .working, .lowLimit, .sleep] {
-            #expect(PetBrain.homeState(for: state, doNotDisturb: false) == .burrowed, "\(state)")
+    @Test func quietStatesStayInsideTheHole() {
+        for (mood, expected) in [(PetState.idle, PetState.burrowed), (.lowLimit, .burrowed),
+                                 (.working, .homeWork), (.sleep, .homeSleep)] {
+            #expect(PetBrain.homeState(for: mood, doNotDisturb: false) == expected)
+            #expect(PetBrain.homeState(for: mood, doNotDisturb: false, meetingNow: true) == .homeMeeting)
+            #expect(PetBrain.homeState(for: mood, doNotDisturb: true, meetingNow: true) == .burrowed)
         }
     }
 
-    @Test func alertsAndErrorsPeekOut() {
-        #expect(PetBrain.homeState(for: .alert, doNotDisturb: false) == .peekHold)
-        #expect(PetBrain.homeState(for: .error, doNotDisturb: false) == .peekHold)
+    @Test func oneReasonOwnsBothTheMarkAndClick() {
+        var pet = PetPlayer(base: .homeWork)
+        for (mood, signal, click) in [(PetState.question, PetState.homeQuestion, PetClick.waiting),
+                                      (.alert, .homeAlert, .waiting), (.error, .homeError, .standard),
+                                      (.touchKey, .touchKeyHome, .standard), (.idle, .homeMeeting, .dismissMeeting)] {
+            pet.setBase(PetBrain.homeState(for: mood, doNotDisturb: false, meetingNow: true))
+            #expect(pet.state == signal && pet.state.needsAttention && pet.frame == 0)
+            pet.advance(by: 5)
+            #expect(PetClick(visible: pet.state, hasParcel: true) == click)
+            let quiet = PetBrain.homeState(for: mood, doNotDisturb: true, meetingNow: true)
+            #expect(quiet == (mood == .error || mood == .touchKey ? signal : .burrowed))
+        }
     }
 
-    @Test func doNotDisturbOnlyLetsErrorsThrough() {
-        #expect(PetBrain.homeState(for: .alert, doNotDisturb: true) == .burrowed)
-        #expect(PetBrain.homeState(for: .error, doNotDisturb: true) == .peekHold)
+    @Test(arguments: [false, true])
+    func signalsWinBeforeAndDuringPlacement(reduced: Bool) {
+        for mood in [PetState.question, .alert, .error, .meetingNow, .touchKey] {
+            let home = PetBrain.homeState(for: mood, doNotDisturb: false)
+            for (shot, signal) in [(PetState.dive, home), (.thrown, mood), (.drop, mood),
+                                   (.splatLeft, mood), (.splatRight, mood), (.dizzy, mood)] {
+                var pet = PetPlayer(base: .idle)
+                let started = pet.playMovement(shot, reduceMotion: reduced)
+                #expect(started == !reduced)
+                pet.advance(by: 0.14)
+                pet.setBase(signal)
+                let covered = pet.playMovement(shot, reduceMotion: reduced)
+                #expect(!covered && pet.state == signal)
+                let accepted = pet.react(.homeDone, reduceMotion: reduced)
+                #expect(!accepted && pet.state == signal)
+            }
+        }
     }
 
-    @Test func homeReactions() {
-        #expect(PetBrain.homeReaction(to: .celebrate, doNotDisturb: false) == .peek)
-        #expect(PetBrain.homeReaction(to: .celebrate, doNotDisturb: true) == nil)
+    @Test(arguments: [PetState.celebrate, .flip], [false, true])
+    func finishSmilesOnceThenReturnsToWork(finish: PetState, reduced: Bool) throws {
+        #expect(PetBrain.homeReaction(to: finish, doNotDisturb: true) == nil)
         #expect(PetBrain.homeReaction(to: .hop, doNotDisturb: false) == .peek)
+        let shot = try #require(PetBrain.homeReaction(to: finish, doNotDisturb: false))
+        var pet = PetPlayer(base: .homeWork)
+        pet.react(shot, reduceMotion: reduced)
+        pet.advance(by: 0.5)
+        let repeated = pet.react(shot, reduceMotion: reduced)
+        #expect(!repeated && pet.state == .homeDone)
+        pet.advance(by: 0.42)
+        #expect(pet.state == .homeWork)
+    }
+
+    @Test func gazeScalesWithTheBurrow() {
+        for scale in PetConfig.scaleRange {
+            for side in [-1, 0, 1] {
+                #expect(Gaze.home(offset: Double(side * scale * 4), scale: scale).x == side)
+                #expect(Gaze.home(offset: Double(side * scale), scale: scale).x == 0)
+            }
+        }
     }
 }
 
 @Suite struct HomeConfigTests {
+    @Test func scarfDoesNotReplaceTheCubesHat() throws {
+        var config = try JSONDecoder().decode(PetConfig.self, from: Data(#"{"accessory":"crown","figure":"clip"}"#.utf8))
+        #expect(config.activeAccessory == "none")
+        config.scarfFigures.insert("clip")
+        var saved = try JSONDecoder().decode(PetConfig.self, from: JSONEncoder().encode(config))
+        #expect(saved.activeAccessory == "scarf")
+        saved.figure = "lidman"
+        #expect(saved.activeAccessory == "none")
+        saved.figure = "cube"
+        #expect(saved.activeAccessory == "crown")
+    }
+
     @Test func oldConfigsDecodeWithDeskDefaults() throws {
         let config = try JSONDecoder().decode(PetConfig.self, from: Data(#"{"scale":4}"#.utf8))
         #expect(config.isHome == false)

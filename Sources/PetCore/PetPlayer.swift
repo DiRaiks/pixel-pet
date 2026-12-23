@@ -67,10 +67,10 @@ public struct PetPlayer: Sendable {
     public mutating func react(_ shot: PetState, reduceMotion: Bool) -> Bool {
         guard !base.needsAttention || shot == .swallow || shot == .shakeHead
             || (base == .meetingNow && shot == .touchDone) else { return false }
-        // Keep the first finish intact, including a reduced-motion smile or a peek at home.
+        // Keep the update welcome or the first finish intact, including a reduced-motion smile.
         // Returning false also prevents a later finish from scheduling another break.
         if shot == .celebrate || shot == .flip {
-            if oneShot == .celebrate || oneShot == .flip || heldCue?.state == .celebrate { return false }
+            if oneShot == .updateDone || oneShot == .celebrate || oneShot == .flip || heldCue?.state == .celebrate { return false }
         }
         if oneShot == .homeDone { return false }
         if shot == .peek, oneShot == .peek || heldCue?.state == .peekHold { return false }

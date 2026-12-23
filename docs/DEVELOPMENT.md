@@ -78,7 +78,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and on 
 
 | Job | Runner | What it checks |
 |---|---|---|
-| Build and test | `macos-26` (Apple Silicon, Xcode 26) | `swift build`, then `scripts/test.sh` |
+| Build and test | `macos-26` (Apple Silicon, Xcode 26) | `swift build`, then `scripts/test.sh` in two passes. Integration tests run after core and sprite tests so rendering cannot delay process and socket checks. |
 | Release bundle | `macos-26` | `scripts/release.sh 0.0.0-ci` as a dry run (app signed ad-hoc, DMG unsigned). Then it checks the Info.plist, the app signature, the binary and the DMG |
 | ShellCheck | `ubuntu-latest` | `scripts/*.sh` |
 

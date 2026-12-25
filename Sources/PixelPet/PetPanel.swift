@@ -4,6 +4,8 @@ import PetSprites
 
 /// Borderless, non-activating panel: never steals focus and follows the user across Spaces.
 final class PetPanel: NSPanel {
+    static let placementDidChange = Notification.Name("PixelPet.placementDidChange")
+
     init(size: NSSize) {
         super.init(contentRect: NSRect(origin: .zero, size: size),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

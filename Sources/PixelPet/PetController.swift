@@ -126,6 +126,8 @@ final class PetController {
     private var lastTick = CACurrentMediaTime()
     /// Bumped whenever a flick animation starts or is cancelled, so stale completions don't persist.
     private var moveGeneration = 0
+    private var isMoving = false
+    private var placementRetry: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
     var contextMenu: NSMenu?
 
@@ -164,8 +166,7 @@ final class PetController {
         observers = [
             center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.placeOnScreen()
-                    self?.onPlacementChange?()
+                    self?.restorePlacement()
                 }
             },
             // Covered, hidden or on a sleeping display: stop waking up for frames nobody sees.
@@ -173,7 +174,7 @@ final class PetController {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.visibilityChanged()
-                    if self.panel.occlusionState.contains(.visible) { self.settleHome() }
+                    if self.config.isHome, self.panel.occlusionState.contains(.visible) { self.settlePlacement() }
                 }
             },
         ]
@@ -193,8 +194,7 @@ final class PetController {
                 self.updateClock()
             }
         })
-        // While the screen is locked or the displays sleep, macOS reports other screen geometry and the window
-        // can be left off its home; no screen-parameter change follows on wake, so re-seat it explicitly.
+        // Screen parameters can change silently while the Mac is locked or asleep.
         let workspace = NSWorkspace.shared.notificationCenter
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -202,6 +202,7 @@ final class PetController {
             MainActor.assumeIsolated {
                 self?.scheduleNightCheck()
                 self?.scheduleDayChange()
+                self?.restorePlacement()
                 // Woke up on another day: today's look.
                 if let self { self.sprites.setLook(self.currentLook()) }
                 self?.render()
@@ -217,19 +218,19 @@ final class PetController {
                 MainActor.assumeIsolated {
                     self?.screensAsleep = asleep
                     self?.visibilityChanged()
-                    if !asleep { self?.settleHomeSoon() }
+                    if asleep { self?.placementRetry?.cancel() } else { self?.restorePlacement() }
                 }
             })
         }
-        observers.append(workspace.addObserver(
-            forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.settleHomeSoon() }
-        })
+        for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.restorePlacement() }
+            })
+        }
         observers.append(DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.settleHomeSoon() }
+            MainActor.assumeIsolated { self?.restorePlacement() }
         })
         if onUpdateWelcome != nil { celebrateUpdate() }
     }
@@ -289,21 +290,29 @@ final class PetController {
 
     func setScale(_ scale: Int) {
         guard PetConfig.scaleRange.contains(scale), scale != config.scale else { return }
+        if isMoving { cancelFlick() }
         let anchor = NSPoint(x: panel.frame.midX, y: panel.frame.minY)
         config.scale = scale
         let side = Self.spriteSize * Double(scale)
         view.scale = CGFloat(scale)
         panel.setFrame(NSRect(x: anchor.x - side / 2, y: anchor.y, width: side, height: side), display: true)
-        // The home position belongs to the menu bar, never overwrite the saved desktop position with it.
-        if config.isHome {
-            placeOnScreen()
-            persist()
-            onPlacementChange?()
+        // Resizing at home or on a temporary display must not replace the preferred desk.
+        let displays = screens()
+        let size = PetSize(panel.frame.size)
+        let current: PetScreen?
+        if let desk = config.deskPosition {
+            current = desk.screen(in: displays)
         } else {
-            config.origin = PetPoint(panel.frame.origin)
-            placeOnScreen()
-            persistOrigin()
+            current = Placement.bestScreen(for: config.origin ?? PetPoint(panel.frame.origin), size: size, screens: displays)
         }
+        if !config.isHome, let current {
+            let origin = Placement.clamp(PetPoint(panel.frame.origin), size: size, in: current.visible)
+            config.origin = origin
+            config.deskPosition = DeskPosition(origin: origin, size: size, screens: displays)
+        }
+        placeOnScreen()
+        persist()
+        onPlacementChange?()
         render()
     }
 
@@ -1044,11 +1053,11 @@ final class PetController {
             // Back to where it last sat on the desk, or a little below the hole.
             let size = PetSize(panel.frame.size)
             let fallback = PetPoint(x: panel.frame.minX, y: panel.frame.minY - 160)
-            let desk = Placement.resolve(saved: config.origin ?? fallback, size: size, screens: screens())
+            let desk = Placement.resolve(saved: config.origin ?? fallback, desk: config.deskPosition, size: size, screens: screens())
             player.playMovement(.drop, reduceMotion: reduceMotion)
             render()
             updateClock()
-            animateMove(to: desk)
+            animateMove(to: desk, persistDesk: config.origin == nil)
         } else if let home = nearestHome() {
             goHome(home, dive: true)
         }
@@ -1259,6 +1268,7 @@ final class PetController {
         }
         view.onDragBegan = { [weak self] in
             guard let self else { return }
+            placementRetry?.cancel()
             onDragStart?()
             dragHome = config.isHome ? nearestHome()?.spot : nil
             leaveHome(clearDoNotDisturb: false)
@@ -1317,38 +1327,41 @@ final class PetController {
     private func animateMove(to destination: PetPoint, persistDesk: Bool = true, landing: PetState? = nil) {
         moveGeneration += 1
         let generation = moveGeneration
+        // Capture the intended display before the animation. Its global coordinates may change in flight.
+        let desk = persistDesk ? DeskPosition(origin: destination, size: PetSize(panel.frame.size), screens: screens()) : nil
         if reduceMotion {
             // No sliding or throwing: the pet is simply where it lands.
             cancelFlick()
-            panel.setFrameOrigin(destination.ns)
-            if persistDesk, !config.isHome { persistOrigin() }
+            finishMove(to: destination, desk: desk, persistDesk: persistDesk)
             return
         }
         // Animate the whole frame: on macOS 26+ the window animator ignores setFrameOrigin, which left the
         // pet wherever it was let go (even above the top edge, out of sight, when dropped into its home).
+        isMoving = true
         let target = NSRect(origin: destination.ns, size: panel.frame.size)
+        let complete: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self, self.isMoving, generation == self.moveGeneration else { return }
+            self.finishMove(to: destination, desk: desk, persistDesk: persistDesk)
+            if let landing, self.player.state != .dragged, !self.config.isHome,
+               self.player.playMovement(landing, reduceMotion: self.reduceMotion) {
+                self.render()
+                self.updateClock()
+            }
+        }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.35
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
             panel.animator().setFrame(target, display: true)
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, generation == self.moveGeneration else { return }
-                // Land exactly, even if the animation was skipped.
-                if self.panel.frame.origin != target.origin { self.panel.setFrameOrigin(target.origin) }
-                if let landing, self.player.state != .dragged, !self.config.isHome,
-                   self.player.playMovement(landing, reduceMotion: self.reduceMotion) {
-                    self.render()
-                    self.updateClock()
-                }
-                guard persistDesk, !self.config.isHome else { return }
-                self.persistOrigin()
-            }
+        }, completionHandler: {
+            MainActor.assumeIsolated { complete() }
         })
+        // A disappearing window can miss its completion. Never block future placement checks on it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: complete)
     }
 
     /// Grabbing the pet mid-flight stops the flick where it is, so the cursor and the animation don't fight.
     private func cancelFlick() {
+        isMoving = false
         moveGeneration += 1
         let frame = panel.frame
         NSAnimationContext.runAnimationGroup { context in
@@ -1470,37 +1483,68 @@ final class PetController {
     // MARK: Placement
 
     private func screens() -> [PetScreen] {
-        NSScreen.screens.map { PetScreen(frame: PetRect($0.frame), visible: PetRect($0.visibleFrame)) }
-    }
-
-    /// Puts a pet that lives at home back exactly on its home spot (no-op on the desk or mid-move).
-    private func settleHome() {
-        guard config.isHome, player.state != .dragged else { return }
-        placeOnScreen()
-    }
-
-    /// Screens report their final geometry a moment after wake or unlock.
-    private func settleHomeSoon() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            MainActor.assumeIsolated { self?.settleHome() }
+        NSScreen.screens.map { screen in
+            let id = Self.displayID(screen).map { id -> String in
+                guard let uuid = CGDisplayCreateUUIDFromDisplayID(id) else { return "display-\(id)" }
+                return CFUUIDCreateString(nil, uuid.takeRetainedValue()) as String
+            }
+            return PetScreen(frame: PetRect(screen.frame), visible: PetRect(screen.visibleFrame), displayID: id)
         }
+    }
+
+    /// The external display can return after the first wake notification, with no further screen event.
+    /// Coalesce bursts and check at 1 and 2.5 seconds, without keeping a polling timer alive.
+    private func restorePlacement() {
+        placementRetry?.cancel()
+        guard !screensAsleep else { return }
+        settlePlacement()
+        placementRetry = Task { [weak self] in
+            for delay in [1000, 1500] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !Task.isCancelled else { return }
+                self?.settlePlacement()
+            }
+        }
+    }
+
+    private func settlePlacement() {
+        guard !screensAsleep, !isMoving, player.state != .dragged else { return }
+        let previous = panel.frame
+        placeOnScreen()
+        if previous != panel.frame { onPlacementChange?() }
     }
 
     private func placeOnScreen() {
+        let size = PetSize(panel.frame.size)
+        let displays = screens()
+        guard !displays.isEmpty else { return }
+        // Upgrade a legacy position only when its screen is present, never from a fallback window.
+        if config.deskPosition == nil, let saved = config.origin,
+           let desk = DeskPosition(origin: saved, size: size, screens: displays) {
+            config.deskPosition = desk
+            persist()
+        }
+        let origin: PetPoint
         if config.isHome {
             let homes = homeSpots()
-            if let home = homes.first(where: { $0.display == homeDisplay() }) ?? homes.first {
-                panel.setFrameOrigin(HomeGeometry.windowOrigin(for: home.spot, size: PetSize(panel.frame.size)).ns)
-            }
-            return
+            guard let home = homes.first(where: { $0.display == homeDisplay() }) ?? homes.first else { return }
+            origin = HomeGeometry.windowOrigin(for: home.spot, size: size)
+        } else {
+            origin = Placement.resolve(saved: config.origin, desk: config.deskPosition, size: size, screens: displays)
         }
-        let origin = Placement.resolve(saved: config.origin, size: PetSize(panel.frame.size), screens: screens())
-        panel.setFrameOrigin(origin.ns)
+        if panel.frame.origin != origin.ns { panel.setFrameOrigin(origin.ns) }
+        // A Space or Dock change can affect the card even when the pet hasn't moved.
+        NotificationCenter.default.post(name: PetPanel.placementDidChange, object: panel)
     }
 
-    private func persistOrigin() {
-        config.origin = PetPoint(panel.frame.origin)
-        persist()
+    private func finishMove(to destination: PetPoint, desk: DeskPosition?, persistDesk: Bool) {
+        isMoving = false
+        if persistDesk, !config.isHome {
+            config.origin = destination
+            config.deskPosition = desk
+            persist()
+        }
+        placeOnScreen()
         onPlacementChange?()
     }
 

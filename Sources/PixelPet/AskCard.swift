@@ -240,6 +240,7 @@ final class Asker {
         panel = AskPanel(content: AskView(model: model, onSend: { send() }, onStop: { stop() },
                                           onNew: { new() }, onClose: { close() }, onSuggest: { suggest($0) }),
                          keyboard: true)
+        panel.onHeightLimits = { [model] in model.maxHistoryHeight = $0.history }
         suggest = { [weak self] question in
             self?.model.draft = question
             self?.send()
@@ -292,8 +293,6 @@ final class Asker {
         if panel.isShown {
             if !model.conversation.isStreaming { panel.close() }
         } else {
-            let screen = pet.anchorView.window?.screen ?? NSScreen.main
-            model.maxHistoryHeight = min(420, (screen?.visibleFrame.height ?? 800) - 240)
             model.modelName = pet.config.askModel
             panel.show(from: pet.anchorView, animated: false)
             if panel.isShown { pet.setTalking(true) }

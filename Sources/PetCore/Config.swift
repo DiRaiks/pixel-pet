@@ -35,6 +35,8 @@ public struct PetConfig: Codable, Equatable, Sendable {
 
     /// Window origin in global screen coordinates; nil until the user moves the pet.
     public var origin: PetPoint?
+    /// Preferred desk display and local position. Older settings only have a global origin.
+    public var deskPosition: DeskPosition?
     public var scale = 4
     public var isHidden = false
     /// Opt-in debug log of hook events (ids, project and event names) in ~/.pixelpet/events.log.
@@ -121,6 +123,7 @@ public struct PetConfig: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         origin = try c.decodeIfPresent(PetPoint.self, forKey: .origin)
+        deskPosition = try c.decodeIfPresent(DeskPosition.self, forKey: .deskPosition)
         let rawScale = try c.decodeIfPresent(Int.self, forKey: .scale) ?? 4
         scale = min(max(rawScale, Self.scaleRange.lowerBound), Self.scaleRange.upperBound)
         isHidden = try c.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false

@@ -13,15 +13,15 @@
 ```
 Package.swift
 Sources/
-  PetCore/           pure logic, fully unit-tested
+  PetCore/           state, timing, configuration and other pure logic
   PetSprites/        procedural pixel art
-  PetIntegrations/   socket server, Claude CLI runs
+  PetIntegrations/   socket server, Claude CLI, Codex watcher and limits
   PixelPet/          the app (AppKit + SwiftUI)
 Tests/
   PetCoreTests/ PetSpritesTests/ PetIntegrationsTests/
 Resources/           app icon, DMG background picture
 scripts/             bundle, run, install, test, release, appcast, update test
-docs/                architecture, this file, README pictures, animation prototype
+docs/                roadmap, architecture, development, README pictures and prototype
 spikes/m0/           throwaway spike code from the first milestone (panel, layer renderer, translation)
 ```
 
@@ -34,7 +34,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the parts fit together.
 | `swift build` | Debug build of all targets |
 | `./scripts/bundle.sh` | Release build, packaged and signed as `build/PixelPet.app`. Adds `Info.plist` (`LSUIElement`, bundle id `dev.pixelpet.PixelPet`), the icon `Resources/AppIcon.icns` and `Sparkle.framework`. Set `CONFIG=debug` for a debug bundle |
 | `./scripts/run.sh` | Quits a running copy, bundles, and opens `build/PixelPet.app` |
-| `./scripts/install.sh` | Bundles first, then replaces `~/Applications/PixelPet.app` and launches it. If the build fails, the running pet stays. Use this for your everyday copy: login items work best from `~/Applications` |
+| `./scripts/install.sh` | Bundles first, then replaces `~/Applications/PixelPet.app` and launches it. If the build fails, the running pet stays. Use this for a local development copy. It does not update via Sparkle |
 
 `scripts/make-icon.swift` draws the icon from the idle sprite.
 
@@ -52,7 +52,7 @@ Versions in `Info.plist`:
 ./scripts/test.sh
 ```
 
-The tests use Swift Testing. There are about 600 tests in three targets: `PetCore`, `PetSprites` and `PetIntegrations`. The app target has no tests. It is kept thin on purpose.
+Swift Testing covers three targets. [The 1.0.0 CI run](https://github.com/DiRaiks/pixel-pet/actions/runs/51774555640) passed 658 tests across `PetCoreTests` and `PetSpritesTests` and 65 in `PetIntegrationsTests`. The app target has no separate test suite. Check window and permission behavior in the running app.
 
 Always run tests with `scripts/test.sh`, not plain `swift test`. With only the Command Line Tools, `swift test` often fails to load the Swift Testing macro plugin (`TestingMacros`). This happens when it reuses the build description that a plain `swift build` left in `.build`. The script works around it:
 
@@ -71,6 +71,15 @@ What the tests cover:
 - **New logic goes in `PetCore`, with tests first.** This includes priorities, timeouts, geometry, privacy rules and settings merging. Every bug fix comes with a regression test.
 - **Sprites are tested by their pixels.** Tests check that frame counts match `PetState`, that frames are not empty and are deterministic, and that key pixels and geometry are right. Examples: "nothing drawn above the body while dragged" and "the face stays upright while rotating".
 - **Integrations are tested with real processes.** The hook and statusline scripts run under `sh` against a real socket. `EventServer` is tested over a real unix socket. The CLI argument builders and the stream parsing are tested without running `claude`.
+
+### Reproduce the CI test split
+
+```bash
+./scripts/test.sh --skip PetIntegrationsTests
+./scripts/test.sh --skip-build --filter PetIntegrationsTests
+```
+
+Run both commands in the same checkout with the same build configuration. The Codex watcher tests follow files as a writer appends to them. If a restricted process cannot receive macOS file events, rerun the full suite in macOS CI and inspect both watcher results before declaring success.
 
 ## CI
 
@@ -153,7 +162,7 @@ The card screenshots are made by hand, in light mode and in English:
   tail -f ~/.pixelpet/events.log
   ```
 
-  Lines contain only session-id prefixes, project names and event names.
+  Lines can contain session ID prefixes, project names, events, tool or model names, context and usage percentages. Redact identifying details before sharing an excerpt.
 - **Hook script by hand.** Send a payload to the socket yourself:
 
   ```bash
@@ -175,7 +184,7 @@ The card screenshots are made by hand, in light mode and in English:
 2. The **"Pixel Pet Dev"** certificate, when the keychain has it.
 3. Ad-hoc signing.
 
-With ad-hoc signing, macOS treats every rebuild as a new app. The Accessibility permission (needed for ⌃⌥T) then stops working after each build, with no message. The toggle in System Settings still shows "on". To fix it, remove the app with "−" and allow it again.
+With ad-hoc signing, a rebuild can invalidate the app’s Accessibility grant even if the switch still looks enabled. Check access for the source app. If necessary, remove the development copy from Accessibility and grant it access again. Manual paste in the translation card works independently of this grant.
 
 A self-signed code-signing certificate gives every build the same identity. To create one (this changes your keychain, so do it yourself):
 
@@ -205,6 +214,15 @@ swift build && .build/debug/PixelPet --export-dmg-background Resources/DMG
 
 The picture's tone is chosen so that the icon names Finder draws on it (black or white, depending on the system) both have a contrast of 4.6:1.
 
+### Release checklist
+
+1. Reconcile [the changelog](../CHANGELOG.md) with the commits since the last tag. Keep future proposals in the [roadmap](ROADMAP.md). Update help, privacy notes, screenshots and configuration defaults where the behavior changed.
+2. Run the tests and check the pull request’s Build and test, Release bundle and ShellCheck jobs. The CI bundle is a dry run. Verify affected UI paths in the running app and note any untested cases.
+3. Merge the reviewed revision. Fetch `origin/main` and confirm the merge commit and its tree match the intended release. Sign the version tag on that commit. Push only the new tag.
+4. Follow the [Release workflow](../.github/workflows/release.yml). If a hosted runner times out before executing a step, check the job annotations and release list before retrying the same run. Keep the original signed tag.
+5. For a stable release, confirm GitHub marks it as the latest public release. Check Apple’s acceptance and stapling for the app and DMG. Download the published DMG and `appcast.xml`, compare both SHA-256 digests with GitHub, verify the signatures and check that the [public feed](https://github.com/DiRaiks/pixel-pet/releases/latest/download/appcast.xml) matches the release asset.
+6. On an upgrade, check the saved appearance, display placement and settings. Test the box with an imminent call. An active reminder should ring after the jump and an expired one should stay silent.
+
 ### Release workflow
 
 Push a tag such as `v0.2.0` to run the Release workflow on `macos-26`. A tag with a suffix, such as `v0.3.0-beta.1`, is published as a prerelease. The workflow:
@@ -221,10 +239,11 @@ The job runs in the `release` environment (Settings → Environments). Only tags
 
 Tags are not protected like branches, and a stolen token acts as the admin. So every release needs the maintainer's YubiKey:
 
-- The "Signed release tags" ruleset (Settings → Rules) accepts only `v*` tags with a signature that GitHub verifies, with no bypass. The "Release tags" ruleset lets only admins create, move or delete them. Create the tag with:
+- The "Signed release tags" ruleset (Settings → Rules) accepts only `v*` tags with a signature that GitHub verifies, with no bypass. The "Release tags" ruleset lets only admins create, move or delete them. Set `tag` to the new version including the `v` prefix and `merge_commit` to the verified commit SHA on `main`. Then run
 
   ```bash
-  git tag -s v0.3.0 -m v0.3.0
+  git tag -s "$tag" -m "$tag" "$merge_commit"
+  git push origin "refs/tags/$tag"
   ```
 
 - Before it builds anything, the job checks the tag's signature through the GitHub API. It rejects lightweight tags. The signature must come from one of the two signing subkeys listed in `release.yml` (one per YubiKey). A key added to the account later does not pass. After you renew or replace a subkey, update that list.
@@ -249,7 +268,7 @@ The workflow reads these secrets from the `release` environment. Set them there,
 | `APPLE_API_KEY` | An App Store Connect API key (.p8, "Developer" role), base64-encoded |
 | `APPLE_API_KEY_ID` / `APPLE_API_ISSUER_ID` | The key's id and issuer id |
 
-Without the certificate secrets, the workflow still runs. It is then a dry run, published as a draft prerelease.
+If the signing identity or notary credentials are missing, the publish step creates a draft prerelease. A stable release also needs its signed appcast to reach existing installations.
 
 The entitlements file grants only calendar access (for call reminders) and microphone input (for listening). The hardened runtime needs both. Reading the selection (Accessibility) needs no entitlement.
 
@@ -307,13 +326,13 @@ To test a full update without a release:
 
 Only a build with a local feed and no `SIGN_IDENTITY` gets an App Transport Security exception for the plain-http feed. Release builds never get it.
 
-## Known gaps and ideas
+## Known gaps
 
-- **Stable code signing.** Builds are signed ad-hoc until a "Pixel Pet Dev" certificate exists (see [Code signing](#code-signing)). So the Accessibility permission must be granted again after each rebuild.
-- **Aseprite sprites.** Frames are drawn in code (`SpriteFactory`). An Aseprite sprite sheet would only change what produces the canvases.
+See the [roadmap](ROADMAP.md) for proposed work and product boundaries.
+
+- **Local signing.** Ad-hoc development builds can lose Accessibility grants after a rebuild. See [Code signing](#code-signing).
 - **FIDO2 touches.** The YubiKey hint covers GPG only. `sk-` SSH keys and passkeys appear as kernel HID messages in the system log instead.
-- **A ball to play with.** Started from the context menu ("Play"), not with a double-click: a double-click would delay every single click that opens the status panel. A small ball sits on the floor where the pet stands. It bounces, and the pet chases and kicks it a few times. The user can flick it with the mouse (the throw physics already exist). It rolls away after about 30 s. It stays near the pet and does not cross the screen. No score.
-- **Codex waiting for approval.** Codex does not write approval prompts to its session files, so its blocks never turn amber. Its hooks (`PermissionRequest`) could add this, if the desktop app runs them.
+- **Codex approvals.** The session reader does not get a reliable approval event. Codex blocks never indicate that the user must answer.
 
 ## Findings worth knowing
 
@@ -328,13 +347,13 @@ These were measured or found while building. They explain choices that otherwise
 
 ## Conventions
 
-- **Branches.** Each piece of work gets a branch such as `feat/<topic>` or `fix/<topic>`. It is fast-forward merged into `main` after it is checked.
+- **Branches.** Use a topic branch such as `feat/<topic>`, `fix/<topic>` or `docs/<topic>`. Open a pull request and merge it after checks pass. Use the resulting signed commit on `main` for a release.
 - **Commits.** Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`, `perf:`).
 - **Comments.** Comments explain *why*: constraints, platform quirks, measured numbers. Doc comments (`///`) go on types and on members that are not obvious.
 - **Main actor.** UI code is `@MainActor`. `EventServer` runs on its own serial queue. It passes payloads to the main actor through one ordered `AsyncStream`.
-- **Performance budget.** Aim for under 1% CPU while idle, under 3% while animating, under 60 MB of RAM, and under 20 ms per hook call. Do not add fast polling. Schedule a timer for the next known change instead. The only repeating timer is the slow 20 s idle check in `DesktopSensor`.
-- **Privacy.** Never store prompt text, tool input or window titles. New uses of the selection or the clipboard go through `SelectionDecision`.
-- **Strings.** The UI is in English by default, with Russian as an option (Settings → Language). Write every UI string as `L("English", "Русский")` (`Sources/PixelPet/Localization.swift`). Tables of titles are computed (`static var`), so they follow a language change. SwiftUI views redraw by themselves. The menu bar menu updates its titles each time it opens.
+- **Performance budget.** Aim for under 1% CPU while idle, under 3% while animating, under 60 MB of RAM, and under 20 ms per hook call. Do not add fast polling. Schedule a timer for the next known change instead. Separate measurements of the renderer from whole-process CPU and memory. Record the session count, visibility and sampling interval.
+- **Privacy.** Never store prompt text, tool input or window titles. Route automatic selection reads through `SelectionDecision`. Keep explicit paste and copy actions separate and user initiated.
+- **Strings.** The UI is in English by default, with Russian as an option (Settings → General → Language). Write every UI string as `L("English", "Русский")` (`Sources/PixelPet/Localization.swift`). Tables of titles are computed (`static var`), so they follow a language change. SwiftUI views redraw by themselves. The menu bar menu updates its titles each time it opens.
 
 ### Adding a pet state
 

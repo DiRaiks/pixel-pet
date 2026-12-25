@@ -1,48 +1,168 @@
 # Changelog
 
-The project was built in milestones. Each milestone was merged into `main` after it was tested live. All entries are from 2026-10-19.
+Dates follow GitHub publication times in UTC. See the [roadmap](docs/ROADMAP.md) for proposed work.
 
 ## Unreleased
 
+<!-- Add changes here as they land. Move them under the version heading when preparing a release. -->
+
+## [1.0.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v1.0.0) · 2026-12-25
+
 ### Fixed
+
 - **Session navigation.** When several windows belong to the same app, the pet keeps the current window in front and offers to copy the project path or session ID.
 - **Translation.** The pet checks access to the selected app on macOS 27.3 and later. When it cannot read the selection, you can paste text into the card for translation.
 - **Low battery.** A tired cube wearing sunglasses gives a little sigh between battery flashes.
 - **Call reminders after an update.** On the desk, the pet finishes popping out of the box before ringing for a call that still needs a reminder.
+
+## [0.11.2](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.11.2) · 2026-12-25
+
+### Fixed
+
 - **Displays.** The pet finds its screen again after sleep or unlock, including when a monitor wakes late. Changing the primary display keeps the pet on its chosen desk. Open cards follow it and adjust their scroll areas to fit the new screen.
+
+## [0.11.1](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.11.1) · 2026-12-23
+
+### Fixed
+
 - **After updating.** The pet waits briefly for its desktop window to appear before jumping out of the box. A task finishing during the jump no longer cuts it short.
-- **Moving the pet.** Diving home, dropping onto the desk and landing after a throw keep active requests and call reminders visible and clickable. The tool bubble clears the fifth Codex block.
-- **Usage limits.** Slight differences in the reset time could leave an old percentage on the card even after a refresh. Both periods now accept updated usage for the same window.
+
+## [0.11.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.11.0) · 2026-12-23
 
 ### Changed
+
 - **Home.** The eyes follow work, smile briefly on completion and close during sleep. The pet leans out with a single sign for a permission, question, error or imminent call. Hovering over an idle burrow draws its gaze.
 - **Interaction.** A stroke or click at work gets a brief reaction with the keyboard still visible. The pet looks in the direction of a drag. The cube squashes on landing, LM’s diamond bobs and the paperclip flexes.
 - **Appearance.** Each character remembers its own scarf. The loose end follows jumps and the winter tree lights up on landing.
+
+### Fixed
+
+- **Moving the pet.** Diving home, dropping onto the desk and landing after a throw keep active requests and call reminders visible and clickable. The tool bubble clears the fifth Codex block.
+
+## [0.10.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.10.0) · 2026-12-23
+
+### Changed
+
 - **Workday.** The pet starts typing as soon as work interrupts an idle gesture. It reads a line before the mug arrives and takes a breath after half an hour of work. Pauses during long tasks are further apart.
 - **Breaks.** The keyboard stays visible under the break reminder while an agent works. After five minutes away the pet skips idle gestures. Returning from sleep gets one stretch, even when the break timer also notices the return.
+
+## [0.9.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.9.0) · 2026-12-21
+
+### Changed
+
 - **Character animations.** The cube gives a small nod as it types and bounces on landing. LM follows his diamond, and the paperclip bends and springs back. Each reacts differently to petting. Sparks and hearts stay clear of both agent columns.
 - **Waking up.** The pet stretches when it wakes into idle. Starting work or asking for attention interrupts the stretch. Clicking still makes the pet hop.
+
+## [0.8.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.8.0) · 2026-12-21
+
+### Changed
+
 - **Overlapping tasks.** When several agents finish together, the cube completes one jump. Each finished agent still gets its own green block.
 - **Returning to the cube.** The cube skips gestures that happened while hidden, covered or asleep. When dimmed over a fullscreen app it keeps typing and showing important signals. Repeated alerts still work when enabled.
 - **Call reminders.** After two bounces the clock keeps ticking. The cube blinks and glances up at it occasionally. A task finishing near the start of a call leaves the reminder visible and clickable, including at home.
+
+## [0.7.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.7.0) · 2026-12-21
+
+### Changed
+
 - **Waiting for you.** A question, a permission request, a fresh error or a hardware key prompt stays visible when another agent finishes. Its block still turns green. The pet blinks, glances up at the sign and waves once after a minute. The sign stays visible until you answer. Turn on repeated alerts in Behavior to keep the previous rhythm.
 - **Reduce Motion.** Busy desks keep typing without the sideways shake. A held smile gives way to a new request.
+
+### Fixed
+
+- **Usage limits.** Slight differences in the reset time could leave an old percentage on the card even after a refresh. Both periods now accept updated usage for the same window.
+
+## [0.6.2](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.6.2) · 2026-12-18
+
+### Fixed
+
+- **Translation.** The card stays inside the visible desktop as a long translation arrives, including a second answer streamed from Claude.
+
+## [0.6.1](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.6.1) · 2026-12-17
+
+### Changed
+
 - **Session card.** The oldest request gets the quick action. Switch both providers between 5 hours and 7 days, with reset times and a warning for either period.
 - **Questions and translation.** Copy a full reply, one code block or either translation. Draft a follow-up while Claude answers and stop a second translation without losing the first.
 - **Weekly recap.** Daily bars separate active time from waiting. Dots mark days with no activity and dashes mark future days.
 - **Quieter reminders.** A permission request gets one hop. Calls get two and a glance at the clock. Restore continuous movement in Settings → Behavior. At ×2 the desk clears when four or more agents are busy.
 
+## [0.6.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.6.0) · 2026-12-17
+
 ### Added
+
 - **Settings with a live preview.** Six sections, an animated pet preview at the pet’s real size, a separate paperclip color, animation pace and optional simplified ×2 details. Revert changes in one section while keeping your other edits.
 - **Session labels and limit meter.** Choose when folder paths appear and which agent’s limit the pet displays. Claude limit checks now default to manual. Automatic Haiku requests are opt-in. Existing limit reports still update the card.
 - **Return to a session.** The status card shows the agent, host and a short folder path. Sessions in one folder have distinct IDs. Bring the running app forward, or copy a path or session ID. Click a notification to reveal the row when the host is unavailable.
+
+### Changed
+
+- **Where to answer.** Choose the original app or Pixel Pet in Settings. The previous choice carries over. The permission card shows the scope of a persistent rule before you allow it.
+- **Waiting sessions come first.** The status card counts all waits and shows the oldest first across both columns. Finished turns fold away, and long lists scroll under the limits.
+
+### Fixed
+
+- **Permission previews.** A request carries its own preview even when the pet missed the start of the tool call. The preview clears after the answer.
+- **A busy stack keeps requests visible.** A waiting agent can take one of the four slots below the dots. The dots turn amber when all four are waiting.
+- **Clicking “!” or “?” brings up the request or the waiting list.** An update can take the click only while its box is visible.
+
+## [0.4.2](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.4.2) · 2026-11-18
+
+### Fixed
+
+- **The candle stays lit all night.** On a candle night, the candle went out at midnight, the lamp came on, and at 03:00 the candle was back. The night was counted by a day number that changes at UTC midnight, not local midnight. Now one light holds from 22:00 to 05:00 in any time zone.
+
+## [0.4.1](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.4.1) · 2026-11-18
+
+### Fixed
+
+- **No music from a booted iOS Simulator.** Its system sound server leaves the speakers open with nothing playing, and the cube danced to it. It now counts as a system service like the charger chime; an app playing sound in the simulator still counts.
+
+## [0.4.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.4.0) · 2026-11-13
+
+### Added
+
 - **Reacts to what you do.** When no agent is working, the cube reacts to you: keys pop up over it and it nods while you type, it holds a gamepad over games, eats popcorn over videos and wears glasses over code. It also gets dizzy after fast Space switches, watches an app's icon bounce when it opens, waves goodbye to an app you used for a long time, waves off an ejected USB stick, waves at a copy of itself on a new display and flips a badge when the keyboard layout changes. It needs no permissions and reads only the time since your last key press, never the keys; the setting is Settings → "Notice what I'm doing".
+
+### Fixed
+
+- **A call isn't music.** With headphones on during a call, clicking the call away no longer makes the cube dance to the call. Music never shows while the mic or camera is on. Sound from a call app (Zoom, Teams, Slack, Telegram, FaceTime and others) or from an app that records while it plays (a call in the browser) doesn't count as music, even with the mic muted.
+
+## [0.3.1](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.3.1) · 2026-11-09
+
+### Added
+
 - **Codex subagents.** Agents that a Codex session starts now count as its subagents, as in Claude Code: a dot on its block, "+N sub." in the status card, and copies that pop out and come back. Codex's own helper threads (approval review, compaction) still don't show.
+
+## [0.3.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.3.0) · 2026-11-08
+
+### Added
+
 - **Updates.** The downloaded app checks for a new version once a day; when there is one, a box floats down on a balloon next to the cube. Click the cube to see what's new, then click Update: the cube unpacks the box, Sparkle checks the signature and Developer ID before it installs, and after the restart the cube pops out of a big box. Settings → Updates turns the check off (then the app never goes online by itself) or installs updates automatically, the menu has "Check for Updates…", and builds from source don't check.
+
+## [0.2.1](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.2.1) · 2026-11-08
+
+### Added
+
 - **YubiKey notification.** When the key waits for a touch, a notification banner appears too, in both languages, even when the cube is in sight. Settings → YubiKey → "Also send a notification" turns it off and keeps only the cube.
+
+## [0.2.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.2.0) · 2026-11-08
+
+### Added
+
 - **Works harder with more agents.** With 2–3 agents working at once, the pet types with both hands and sweats. With 4–5 it gets red cheeks and is out of breath; with 6 or more, steam comes off its top and sparks fly from the keys. Claude Code and Codex agents count together.
 - **Paperclip character.** Settings → Character now has a third pet: a bent wire with two round eyes, in any of the colors. It plays every state the cube does and wears the headband, nightcap, headphones and party hat on its loop. It hangs a little further out of its home so you can see its eyes.
+
+## [0.1.1](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.1.1) · 2026-11-07
+
+### Added
+
 - **New installer window and app icon.** The DMG opens on a lavender window with the cube asking, a pixel arrow from Pixel Pet to Applications and a one-line hint. The new app icon shows a large cube on a lavender tile, so it is easier to find in the Dock. The app itself is now notarized and stapled, so it opens without a network check even after you copy it out of the DMG.
+
+## [0.1.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v0.1.0) · 2026-11-06
+
+### Added
+
 - **Voice input.** Turn it on in Settings → Listening, then press and hold the cube (or ⌃⌥L) and speak: the cube holds out a mic, and your words appear in a card as they are recognized. When you let go, the cube nods and you can send the text to Claude, the translator or the clipboard. Speech is recognized on your Mac by the system dictation model (Russian works), nothing is recorded or sent, and you choose the language in Settings → Listening.
 - **A candle on some nights.** Every third night, a candle replaces the desk lamp: it flickers, lights the cube with a warm glow and burns down through the night, leaving drips and then a pool of wax by morning. The light stays the same all night. On holidays the lamp stays, because the pumpkin and the fir tree are there.
 - **Drop a file on the cube to ask about it.** The cube opens its mouth, swallows the file and opens the question card with the file attached and suggested questions. It takes text, code, PDFs (their text) and images (scaled down), up to 3 at a time; it shakes its head at folders and binary files. The file goes to Claude only inside the question you send, and the CLI still runs without tools.
@@ -65,8 +185,7 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **README pictures.** The README now has animated states, looks, card screenshots and usage examples, made with the new `--export-readme` flag.
 
 ### Changed
-- **Where to answer.** Choose the original app or Pixel Pet in Settings. The previous choice carries over. The permission card shows the scope of a persistent rule before you allow it.
-- **Waiting sessions come first.** The status card counts all waits and shows the oldest first across both columns. Finished turns fold away, and long lists scroll under the limits.
+
 - **Clearer small icons.** The meeting alarm clock is now a round red clock with brass bells and two hands, placed so the bells stay on the canvas. The on-air bubble shows a studio mic on a stand with a separate recording dot, the break bubble a teal coffee mug with teal steam, and the YubiKey has a bigger silver plug and keeps clear of the outline. The battery for Low Power Mode and for a low battery is now in one place, top left.
 - **Calmer long loops, and a press you can feel.** States that can last for hours now move less: typing, idle, sleep, music, overheating, the offline sign, the tired battery and the meeting clock are all calmer. An error's red flash and shake, and the low-limit shake, play once at the start; only the dizzy part repeats. When you press the pet, it moves down a pixel at once and comes back up when you let go, start dragging or it starts listening.
 - **Livelier work.** The typing loop is now about 12 s of bursts at different lengths and speeds, with different pauses (a look at the screen, a blink, a short stop), instead of the same 1.2 s loop. While agents work, every 45–120 s the cube sips coffee, stretches, stops to think or types fast, and it looks at the agent blocks when one changes. It gets a mug after 10 minutes of work and a headband after 30, counted across turns with pauses of up to 10 minutes.
@@ -75,13 +194,7 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **Going home.** Drop the pet anywhere along the top edge of a screen (at the edge, above it, or up to 60 pt below) and it slides into that screen's home. Before, you had to drop it within 90 pt of the notch or the burrow in the middle.
 
 ### Fixed
-- **Translation.** The card stays inside the visible desktop as a long translation arrives, including a second answer streamed from Claude.
-- **Permission previews.** A request carries its own preview even when the pet missed the start of the tool call. The preview clears after the answer.
-- **A busy stack keeps requests visible.** A waiting agent can take one of the four slots below the dots. The dots turn amber when all four are waiting.
-- **Clicking “!” or “?” brings up the request or the waiting list.** An update can take the click only while its box is visible.
-- **The candle stays lit all night.** On a candle night, the candle went out at midnight, the lamp came on, and at 03:00 the candle was back. The night was counted by a day number that changes at UTC midnight, not local midnight. Now one light holds from 22:00 to 05:00 in any time zone.
-- **No music from a booted iOS Simulator.** Its system sound server leaves the speakers open with nothing playing, and the cube danced to it. It now counts as a system service like the charger chime; an app playing sound in the simulator still counts.
-- **A call isn't music.** With headphones on during a call, clicking the call away no longer makes the cube dance to the call. Music never shows while the mic or camera is on. Sound from a call app (Zoom, Teams, Slack, Telegram, FaceTime and others) or from an app that records while it plays (a call in the browser) doesn't count as music, even with the mic muted.
+
 - **Props stay clear of hats and the outline.** A jump peaks lower when a hat would go off the top of the canvas, so a beanie keeps its pompom and a party hat stays visible. The tool bubble no longer cuts into a cap, crown or flower, a dropped file waits above a hat, and the roll, wave, rocket launch and hookah step to their spot and back instead of jumping several pixels. Stars, the anger mark, petting hearts, sneeze mist and the sleep bubble keep a pixel of space from the outline (and above a hat).
 - **Animation glitches.** The "quiet" dots while listening no longer go past the canvas edge and now appear one by one over the mic, and the screenshot flash lights only the pet instead of a white square on the desktop. Celebration sparkles follow the body, and cheeks stay in place when the eyes look aside. The somersault now tilts more frame by frame instead of looking frozen, a throw no longer spins back a quarter turn before landing, and the hot thermometer no longer cools down every loop.
 - **Cancelling a Claude job stops it at once.** If you closed the translation or question card before the `claude` process started (on a busy Mac), the process kept running in the background until its own timeout. Now it stops as soon as it starts.
@@ -107,7 +220,12 @@ The project was built in milestones. Each milestone was merged into `main` after
 - **No hand when dragging.** The grabbing hand drawn over the cube is gone. It was left from the prototype and showed as a stray triangle above the cube's head.
 
 ### Docs
+
 - **New docs.** Added an English README, architecture and development guides, and this changelog.
+
+## Early development
+
+The following notes describe the original milestones before the first public release. The details reflect how the app worked at the time.
 
 ## Animations v2
 

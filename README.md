@@ -14,10 +14,9 @@
 </p>
 
 <p align="center">
-  A pixel-art cube on your macOS desktop. It shows what your Claude Code and Codex agents are doing,<br>
-  and you can answer their permission requests without switching windows.<br>
-  It also shows your usage limits, answers quick questions (also about a file), translates selected text,<br>
-  reminds you to take breaks, and can hide in the MacBook notch.
+  A pixel-art companion for macOS. See which Claude Code and Codex sessions are working at a glance.<br>
+  Notice when Claude Code needs an answer. Reply where you work or handle a permission request in the pet’s card.<br>
+  Check usage limits, ask a quick question, translate text or let the pet rest in the MacBook notch.
 </p>
 
 <p align="center">
@@ -38,6 +37,8 @@
   The <b>paperclip</b> looks to the side before it leans, then springs upright to celebrate. It comes in all eight colors.<br>
   <img src="docs/images/clip-looks.png" width="600" alt="The paperclip in lavender, mint, peach, graphite, sky, sakura, vanilla and night">
 </p>
+
+[What changed in 1.0.0](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [Privacy and security](SECURITY.md)
 
 ## Contents
 
@@ -61,7 +62,7 @@
 </tr>
 <tr>
 <td align="center"><img src="docs/images/alert.png" width="120" alt="Bouncing with an exclamation mark"></td>
-<td><b>Shows when you are needed, and lets you answer.</b> For a permission request, the cube hops once and holds up a "!". For a question, it tilts its head under a "?". For a Claude Code permission request, a card opens next to the cube with the command or file and the Allow and Deny buttons. When you can't see the cube, you get a silent notification instead.</td>
+<td><b>When Claude Code needs you.</b> A “!” means a permission request and a “?” means a question. Answer in the original app, or use the optional permission card to review the request and choose Allow or Deny. If the pet is out of sight, it can send a silent notification.</td>
 </tr>
 <tr>
 <td align="center"><img src="docs/images/flip.png" width="120" alt="Somersault with confetti"></td>
@@ -97,18 +98,17 @@
 </tr>
 </table>
 
-The app runs on your Mac. It goes online only through the Claude Code CLI you already use (and the Codex CLI, to read Codex limits). The downloaded app also checks for a new version once a day. Turn this off in Settings → General → Check for updates; then the app itself never goes online.
+The pet runs on your Mac. You choose which agents to follow. Questions, Claude translation and Claude limit checks use the Claude CLI. Codex limit checks use the Codex CLI. The downloaded app checks GitHub for updates daily by default. See [what leaves your Mac](SECURITY.md#network-access).
 
 > The interface is in English by default. Settings → General → Language switches it to Russian.
 
 ## Install
 
-You need:
+The [1.0.0 download](https://github.com/DiRaiks/pixel-pet/releases/tag/v1.0.0) requires **macOS 26 or later on Apple silicon**. The DMG contains an arm64 build. Intel builds from source are unverified.
 
-- macOS 26 or later, on Apple silicon or Intel.
-- [Claude Code](https://docs.claude.com/en/docs/claude-code): the `claude` CLI on your `PATH`, or the one inside the Claude desktop app. Questions, translation via Claude and limit checks use your Claude subscription.
+**Download** `PixelPet-<version>.dmg` from the [latest release](https://github.com/DiRaiks/pixel-pet/releases/latest). Open it and drag Pixel Pet into Applications. Apple has notarized both the app and the disk image.
 
-**Download:** get `PixelPet-<version>.dmg` from the [latest release](https://github.com/DiRaiks/pixel-pet/releases/latest). Open it and drag Pixel Pet into Applications. The app is signed with a Developer ID and notarized by Apple, so it opens without warnings, also offline. It updates itself: when a new version is ready, a box appears next to the cube. Click the cube to see what is new and update.
+**Updates.** Click the pet when the floating box appears or use the menu’s **Check for Updates…** command. After a restart on the desktop, the pet climbs out of its box. If a call is starting, it finishes the jump before ringing for a reminder that is still active. Urgent requests, errors and YubiKey prompts can interrupt the jump. The pet skips it at home, while hidden or dimmed, or while the screen sleeps.
 
 **Or build from source** with Swift 6.2 or later. The Command Line Tools are enough; you don't need Xcode.
 
@@ -122,14 +122,13 @@ cd pixel-pet && ./scripts/install.sh
 
 `install.sh` builds a release app bundle, copies it to `~/Applications/PixelPet.app` and starts it. Run it again to update the app in place. If the build fails, the running copy stays as it is. A build from source doesn't check for updates: pull and run `install.sh` again.
 
-On first launch, a welcome window shows two steps and the hotkeys:
+### Choose the features you need
 
-1. **Connect to Claude Code** (menu: "Connect to Claude Code…"). This adds the pet's hooks to `~/.claude/settings.json` and backs up the file first. See [What it changes on your Mac](#what-it-changes-on-your-mac).
-2. **Allow Accessibility.** Only ⌃⌥T needs it, to read the selected text.
+- **Claude Code.** Use **Connect to Claude Code…** to install hooks. Pixel Pet backs up `~/.claude/settings.json` first. See [what changes](#what-it-changes-on-your-mac). Questions, translation via Claude and Claude limit checks require a signed-in `claude` CLI and use your Claude quota.
+- **Codex.** **Settings → Agents → Show Codex sessions** is on by default. The pet follows local session files. A native Codex CLI enables additional limit checks.
+- **Translation.** Press ⌃⌥T to translate selected text. You can [grant access to specific apps or paste manually](#ask-and-translate). Apple Translation can download missing language packs.
 
-If a translation language pack is missing, the translation card shows a button to download it.
-
-Agent sessions that are already open appear when they send their next event. You don't need to restart them.
+An existing Claude Code session appears when its next event reaches the pet.
 
 ## Agents
 
@@ -142,20 +141,20 @@ Agent blocks stack next to the cube, one per session: Claude Code on the right, 
 | Block | Meaning |
 |---|---|
 | Teal, spinning | Working |
-| Amber, bouncing | Waiting for you |
+| Amber, steady by default | Waiting for you |
 | Red | Failed |
 | Grey | Idle |
 | Green flash | Just finished |
 | Dot on a block | Subagents are running |
 | Ellipsis on top | More than 5 sessions on that side. Waiting sessions get priority for the 4 visible blocks. The dots turn amber when all 4 are waiting |
 
-Codex blocks never turn amber. Codex doesn't write "waiting for approval" to its session files, and the pet reads Codex status from those files.
+Pixel Pet reads Codex session files for activity. It cannot infer approval requests from those events, so Codex blocks do not turn amber. Answer Codex prompts in the original app.
 
 ### Status panel
 
 Click the cube to open the status panel. The oldest wait gets a highlighted row and a quick action. Expand any other session for its actions and details.
 
-Switch between **5 hours** and **7 days** to see how much each provider used and when its window resets. A **!** on either period warns of high usage even while you’re looking at the other one.
+Switch between **5 hours** and **7 days** to see how much each provider used and when its window resets. Pixel Pet shows **used** quota. If a provider shows 24% remaining, compare that with 76% used for the same period and reset time. A **!** on either period warns of high usage even while you’re looking at the other one.
 
 Click **!** or **?** to bring the current permission request forward or see the waiting sessions. The panel counts every wait across both columns and lists the oldest wait first, then other waits, recent errors and running sessions. Expand **Finished** to see completed turns. Only the session list scrolls, so the limits stay in view.
 
@@ -190,16 +189,17 @@ Details:
 
 ### Notifications
 
-When you can't see the cube (it is hidden, covered or behind a fullscreen app), agents reach you through silent macOS notifications: banners with no sound or badge.
+By default, the pet sends silent agent banners when it is hidden, covered or behind a fullscreen app.
 
 - **Needs permission** or **asks a question**, unless the permission card already shows it.
 - **Done**, after a turn of 20 seconds or more of work, with how long it worked and how many steps it took.
 - **Stopped with an error.**
-- **Touch your YubiKey**, when a GPG signature waits for the key and the YubiKey hint is on.
 
-Each session has at most one notification. A new one replaces the old one. It goes away when the session works again, gets its answer or ends (the YubiKey one: when you touch the key). Click a session notification to bring its app forward. If the app is unavailable, the pet shows the session details while the session is still tracked.
+**Touch your YubiKey** has its own switch under **Settings → Notifications → Also send a YubiKey banner**. It can appear while the pet is visible or in Do Not Disturb, even with agent banners off.
 
-Notification Center keeps a history, so notifications show only the project and what happened, never the command, file or question. macOS asks for permission the first time. Focus and the cube's do-not-disturb keep them silent. Settings → Notifications: off, when the cube can't be seen (default), or always.
+Each session has at most one notification. A new one replaces the old one. It goes away when the session works again, gets its answer or ends (the YubiKey one: when you touch the key). A session notification brings its app forward only when a single running instance has one window. Otherwise, the pet shows the session details while the session is still tracked.
+
+Notification Center keeps a history. Agent banners show the project and event without the command, file or question. In **Settings → Notifications → Agent banners**, choose **Off**, **When the pet is hidden** or **Always**. The pet’s Do Not Disturb mode suppresses agent banners. macOS notification permissions and Focus also apply.
 
 ### Cube states
 
@@ -211,7 +211,7 @@ The states are in priority order: a higher one wins.
 | <img src="docs/images/alert.png" width="80" alt=""> | **Alert** · one hop, then a steady "!" even when another agent finishes | An agent waits for permission: a command or file change to approve |
 | <img src="docs/images/question.png" width="80" alt=""> | **Question**: leans in under a "?" | An agent waits for an answer: a question, a plan to approve, or a turn that ended with a question |
 | <img src="docs/images/break.png" width="80" alt=""> | **Break**: a steaming mug | An hour at the Mac without five minutes away (see [Breaks](#breaks)) |
-| <img src="docs/images/exhausted.png" width="80" alt=""> | **Spent**: lies flat, a clock ticking | A limit is used up (100%). Agents can't work until it resets |
+| <img src="docs/images/exhausted.png" width="80" alt=""> | **Spent**: lies flat, a clock ticking | The selected meter has reached 100% and no agent is working |
 | <img src="docs/images/low-limit.png" width="80" alt=""> | **Low limit**: pale, sweating | 5-hour usage is 85% or more, or weekly usage is 90% or more |
 | <img src="docs/images/working.png" width="80" alt=""> | **Working**: types in bursts of different length, looks up at the screen between them | At least one agent is working |
 | <img src="docs/images/newspaper.png" width="80" alt=""> | **News**: reads a newspaper | The weekly recap is ready. Click to open it (see [Weekly recap](#weekly-recap)) |
@@ -242,7 +242,7 @@ The cube also plays short one-time animations:
 
 - When you plug in the charger, the tired cube shows a lightning bolt.
 - About one in four idle animations is a hookah break. About one in three big finished tasks is also followed by one. About one hookah break in four ends in one big cloud instead of smoke rings. Turn them off with "Hookah breaks" in Settings.
-- At home only the eyes show. The cube comes out for alerts and errors, and briefly for one-time events.
+- At home the eyes show work, sleep or a brief smile when a task finishes. The pet peeks out for requests, questions, errors, imminent calls and YubiKey prompts.
 
 ### At the keyboard
 
@@ -272,7 +272,7 @@ The more agents work at the same time (Claude Code and Codex together), the hard
 
 <img src="docs/images/work-strain.png" width="400" alt="Typing with 1, 3, 5 and 7 agents at work: more keys, sweat, then steam and sparks">
 
-The short actions and looks follow the "Desktop reactions" setting and Reduce Motion. The desk items always show.
+Short reactions follow **Behavior → Cursor and windows** and macOS Reduce Motion. At ×2, desk props disappear when four or more agents work at once, or whenever **Fewer details at ×2** is on.
 
 ## Your day
 
@@ -293,7 +293,7 @@ Under Settings → Notifications, choose a break every 45, 60 (default) or 90 mi
 
 ### Calls
 
-Turn on "Remind about calls" and the cube reads your Mac's calendars. 5 minutes before a meeting with a call link, it puts on a headset and an alarm clock ticks next to it. In the last minute, the clock rings and the cube bounces twice. Then it blinks and glances up at the ticking clock. From one minute before the call to one minute after it starts, finished tasks leave the reminder in place. A pending question or permission request takes priority. The status panel shows the next call. Click the cube to dismiss the reminder for that call. The setting is off by default. macOS asks for calendar access when you turn it on.
+Turn on **Settings → Notifications → Remind me about calls** and the cube reads your Mac's calendars. 5 minutes before a meeting with a call link, it puts on a headset and an alarm clock ticks next to it. In the last minute, the clock rings and the cube bounces twice. Then it blinks and glances up at the ticking clock. From one minute before the call to one minute after it starts, finished tasks leave the reminder in place. A pending question or permission request takes priority. The status panel shows the next call. Click the cube to dismiss the reminder for that call. The setting is off by default. macOS asks for calendar access when you turn it on.
 
 ### Weekly recap
 
@@ -330,11 +330,13 @@ The newspaper comes only if agents worked on at least two days. It waits while s
 - Images are scaled down to 1568 px.
 - For folders, archives, apps and other binary files, the cube shakes its head.
 
-The file goes to Claude only inside the question, and only when you send it. The CLI runs with no tools, so it can't read anything else on the disk. Follow-up questions keep the files in the conversation until you click "New".
+The file goes to Claude only inside the question, and only when you send it. Pixel Pet disables Claude’s tools for these questions. Follow-up questions keep the files in the conversation until you click "New".
 
 **Translate text.** Select text in any app and press ⌃⌥T. Text in your language is translated into the other language; text in any other language is translated into yours. With the defaults (Russian and English), English becomes Russian and Russian becomes English. While the translation card is open, the cube talks: <img src="docs/images/talk.png" width="48" alt="" align="center">
 
-If macOS limits access to specific apps, choose the apps you want in **Privacy & Security → Accessibility**. You can also copy the text yourself, press ⌃⌥T and choose **Paste and translate**. This works without granting broader access. The card reads the copied text when you click the button.
+For automatic reading, open **Settings → Tools → Access to selected text**. On macOS versions with per-app controls, choose the apps where you want to translate selections. You can change the list later with **Manage apps…**.
+
+If the pet cannot read the selection, copy the text with ⌘C, then choose **Paste and translate** in the card. The button reads the clipboard only when clicked. If the card closes while you copy, press ⌃⌥T again. The card hides the paste button when it detects secure input. Translation uses the first 10,000 characters.
 
 **Speak instead of typing.** Turn it on in Settings → Tools → Dictation. Then press and hold the cube, or press ⌃⌥L. The cube holds a microphone toward you: waves go into it while you speak, and three dots show while you pause. <img src="docs/images/listen.png" width="64" alt="" align="center"> A card shows the words as they are recognized.
 
@@ -347,7 +349,7 @@ Then the cube nods, and the card shows the text. You can correct it by hand. "As
 - macOS recognizes the speech on your Mac with its dictation model, without the network. The model for each language downloads once, the first time.
 - It listens in your language from Translation, or in the language you pick in Settings → Tools → Dictation.
 - If the question card is open, no separate card opens: the words go into its text field and are sent as a follow-up when you finish. If an answer is still coming, they wait in the field.
-- macOS asks for microphone access the first time. Nothing is recorded: the sound goes directly to the recognizer, and the text stays only in the card.
+- macOS asks for microphone access the first time. The recognizer processes audio locally. Pixel Pet does not save the recording. A submitted question includes the dictated text.
 
 ## Reacting to the Mac
 
@@ -427,7 +429,7 @@ tail -f ~/.pixelpet/events.log
 2026-10-19 14:03:40.551 3f9c1a2b pixel-pet stopped
 ```
 
-The log has only the start of session ids, project folder names and event names.
+The optional log includes short session IDs, project folder names and event names. Some events include model or tool names. Status line entries can include context and usage percentages. Review the log before sharing it.
 
 ## Reference
 
@@ -435,7 +437,8 @@ The log has only the start of session ids, project folder names and event names.
 
 | Action | What happens |
 |---|---|
-| Click the cube | It hops and opens the [status panel](#status-panel) |
+| Click the cube at rest | Opens the [status panel](#status-panel) |
+| Click **!** or **?** | Brings the permission card or waiting sessions forward |
 | Right-click | Opens the menu (the same as the menu-bar menu) |
 | Drag | The pet looks where you drag it. A quick flick throws it across the screen |
 | Hover over an idle burrow | After a short pause its eyes follow the cursor when desktop reactions are on |
@@ -443,7 +446,7 @@ The log has only the start of session ids, project folder names and event names.
 | Drag it out of home | A short pull is enough. It goes back in only if you let go where it was |
 | Drop a file on it | It swallows the file and the question card opens with it attached ([ask about a file](#ask-and-translate)) |
 | Press and hold it | With listening on, it listens to the mic until you let go. The words go to a card ([speak instead of typing](#ask-and-translate)) |
-| Hover over it for 2 s | It gets shy, at most once a minute. Only when it is idle on the desk, "Desktop reactions" is on and no card is open |
+| Hover over it for 2 s | It gets shy, at most once a minute. Only when it is idle on the desk, **Cursor and windows** is on and no card is open |
 | Move the cursor back and forth over it | It purrs. At work, a stroke or click keeps the keyboard visible |
 | Click it 5 times in 3 s | It gets angry |
 | Click it while it holds up the mug | "Later": the break reminder comes back in 15 minutes |
@@ -458,7 +461,7 @@ The log has only the start of session ids, project folder names and event names.
 | ⌃⌥K | Ask Claude a quick question. Esc closes the card |
 | ⌃⌥T | Translate the selected text |
 | ⌃⌥L | Listen to the mic (when turned on in Settings). Press again to finish |
-| ⌃⌥P | Do not disturb: the cube goes home and comes out only for errors |
+| ⌃⌥P | Do Not Disturb sends the pet home. Errors and YubiKey touch requests still show |
 
 ### Menu bar
 
@@ -491,11 +494,11 @@ Open **Settings** from the menu with ⌘,. Changes apply immediately. **Revert c
 | **Tools** | Claude model for quick questions (⌃⌥K), languages and selection access for translation (⌃⌥T), dictation and microphone access (⌃⌥L). |
 | **General** | Interface language, launch at login, updates in the downloaded build, local event log and clearing weekly statistics. |
 
-**Claude limits.** Refreshing the status panel with the circular arrow sends a short Haiku request and uses Claude quota. Manual refresh is the default, including when upgrading. Pixel Pet still accepts limits from the terminal status line and existing Claude requests. Choose **Agents → Refresh Claude limits → Automatically** to also check stale readings at launch, when opening the card and during work.
+**Claude limits.** The circular arrow requests a refresh. Each Claude check that runs uses a short Haiku request and consumes Claude quota. A cooldown can delay another check. Manual refresh is the default, including when upgrading. Pixel Pet still accepts limits from the terminal status line and existing Claude requests. Choose **Agents → Refresh Claude limits → Automatically** to also check stale readings at launch, when opening the card and during work.
 
 **Pet’s limit meter.** Claude is the default. Choose Codex or Off to change the fill, low-limit expression and refill animation. The status card and menu still list the available readings. If Codex monitoring is off, a Codex meter stays hidden.
 
-After a permission hop or question tilt, the cube blinks and glances up at the sign. After two bounces for a call, the clock keeps ticking. Turn on **Behavior → Repeat alert animations** for continuous movement. At ×2, the cube clears its desk when four or more agents work at once. **Fewer details at ×2** keeps the desk clear even with one agent.
+After a permission hop or question tilt, the cube blinks and glances up at the sign. After two bounces for a call, the clock keeps ticking. Turn on **Behavior → Repeat alert animations** to repeat the wave every 45 seconds and keep call reminders moving. At ×2, the cube clears its desk when four or more agents work at once. **Fewer details at ×2** keeps the desk clear even with one agent.
 
 With **Reduce Motion** on in macOS (Accessibility → Display), the cube doesn't jump, get thrown or shake. Cards open without animation. Repeating alert states show one still frame.
 
@@ -530,7 +533,7 @@ Missing keys use the defaults. The full list is in [ARCHITECTURE.md](docs/ARCHIT
 
 | Path | What |
 |---|---|
-| `~/.pixelpet/config.json` | Settings, position and the last known limits |
+| `~/.pixelpet/config.json` | Settings, preferred display, desktop position, last known limits and last launched release version |
 | `~/.pixelpet/stats.json` | Daily totals for the weekly recap: agent time, turns and steps per project folder, waits, answers in the cube, the 5-hour limit's peak. No text. Kept for 8 weeks. Written at most once a minute |
 | `~/.pixelpet/pet.sock` | Unix socket the hooks connect to. Only you can read it |
 | `~/.pixelpet/bin/pixelpet-hook` | Hook script. It uses `sh` and `nc` to send the hook JSON to the socket and always exits 0. Only a permission request waits for the pet's answer: up to a minute, or not at all if the pet isn't running, is hidden, is in do-not-disturb or the setting is off. Only for a permission request does the script print the answer |
@@ -539,7 +542,7 @@ Missing keys use the defaults. The full list is in [ARCHITECTURE.md](docs/ARCHIT
 | `~/.claude/settings.json` | One hook entry for each of 13 events, and a `statusLine` entry only if you had none. Before every change, the app writes a backup `settings.json.pixelpet-backup-<ms>`. Other hooks are never changed |
 | `~/.claude/projects/-…-T-pixelpet-claude` | Quick-question sessions. The Claude Code CLI writes them in a folder named after `$TMPDIR/pixelpet-claude`, including the text of files you dropped on the cube. Deleted when you start a new conversation, on quit and on launch. Only this exact folder (and the one older builds used for the limits check) is ever deleted |
 | `~/.claude/projects/<project>/<session>.jsonl` | Read only: the end of a session's transcript. Read while a permission request waits (to see if you answered in Claude Code itself), and when a working session is quiet for a few seconds (to see if you stopped the turn with Esc, which no hook reports). Only the tool call's result and an "interrupted" line are checked. Nothing is kept |
-| Microphone | Only with listening on in Settings, and only while listening (press and hold, ⌃⌥L). The sound goes directly to macOS on-device speech recognition and is never recorded. The text stays in the card |
+| Microphone | Only with listening on in Settings, and only while listening (press and hold, ⌃⌥L). macOS recognizes speech on the device. Dictation in an open question card can submit a follow-up to Claude |
 | Calendars | Read only, when call reminders are on: events for the next day, kept in memory. Titles are shown in the status panel and never written anywhere |
 | System log | Read only, one message: the smart-card service's "Time extension received", through a filtered `log stream` that stops when the app quits |
 | What you do | Read only, while "Notice what I'm doing" is on: the app in front and its category, apps opening and quitting, Space switches, removable volumes (and whether one is a disk image), the number of screens, the keyboard layout's language, and, while the cube is on the desk, the time since the last key press (never which keys). Nothing is kept or written |
@@ -552,12 +555,12 @@ To disconnect, use "Disconnect from Claude Code" in the menu. It removes the pet
 
 **Privacy.**
 
-- When a hook payload arrives, the app keeps only the event name, session id, project folder name, tool name and model. For the status panel it also keeps a few words about the current step (the first line of a command, a file name without its path, a URL's host), in memory only.
+- The status panel uses session metadata, including working directories, host apps and short previews of the current step. The pet counts windows by owner to decide whether to activate a host. It does not store window titles.
 - A permission request's command or file is shown in its card and dropped after you answer.
-- Prompt text and tool input are never written anywhere. The event log and the weekly stats get none of it.
+- Pixel Pet keeps prompt text and tool inputs out of its event log and weekly statistics. The Claude CLI can write quick-question transcripts as described above.
 - Files dropped on the cube go to Claude only inside a question you send.
-- From Codex session files, the pet keeps only session ids, folders, models, turn starts and ends, and limits.
-- Selected text is read only when you press ⌃⌥T. Password fields are never read. If the app has to use the clipboard to read the selection, it restores your clipboard exactly, or doesn't use it if it can't.
+- Codex status comes from local session metadata, turn events, subagent relationships and limit readings.
+- ⌃⌥T requests the current selection. If the app does not expose it, the pet may simulate ⌘C. It saves the previous clipboard first and restores it after a successful copy while the source stays active. A late copy or app switch can leave the copied text on the clipboard. See [selection access](SECURITY.md#selection-and-clipboard).
 
 ## Uninstall
 
@@ -577,21 +580,22 @@ Two things stay until you remove them yourself:
 
 ## Troubleshooting
 
-- **⌃⌥T stopped reading the selection after an update.** A build from source is signed ad-hoc unless a signing certificate is set up, so macOS treats every build as a new app. In System Settings → Privacy & Security → Accessibility, remove Pixel Pet with the "−" button and allow it again. A stable signing certificate fixes this; see [DEVELOPMENT.md](docs/DEVELOPMENT.md#code-signing).
-- **No agent blocks appear.** Check that the menu shows "Disconnect from Claude Code": this means the hooks are connected. Then turn on the event log and watch `~/.pixelpet/events.log` while an agent runs.
-- **No Codex blocks or limits.** Check that "Follow Codex agents" is on in Settings. Blocks appear when a Codex session writes to `~/.codex/sessions`. Limits need a native Codex binary: the one inside ChatGPT.app, a standalone release in `~/.codex/packages`, or `codex` on the PATH. The npm version needs Node, which apps started from Finder don't have.
-- **Limits show "unknown".** Use the refresh button for a short Haiku request, or connect the terminal status line. Check that Claude Code is installed and signed in.
-- **No notifications.** Settings → Notifications shows if macOS has turned them off for Pixel Pet, with a button to System Settings. With "When the cube can't be seen", they come only while the cube is hidden, covered or behind a fullscreen app.
+- **⌃⌥T cannot read the selection.** Check **Settings → Tools → Access to selected text** for the source app. You can also use **Paste and translate**. After rebuilding an ad-hoc signed copy, you may need to remove that copy from System Settings → Privacy & Security → Accessibility and grant it access again. See [development signing](docs/DEVELOPMENT.md#code-signing).
+- **No Claude Code blocks appear.** Check that the menu shows "Disconnect from Claude Code": this means the hooks are connected. Then turn on the event log and watch `~/.pixelpet/events.log` while an agent runs.
+- **No Codex blocks or limits.** Check **Settings → Agents → Show Codex sessions**. Activity comes from `~/.codex/sessions`. For an explicit limit check, Pixel Pet looks for a native `codex` executable on `PATH`, inside ChatGPT.app or Codex.app, or in `~/.codex/packages/standalone/releases`. A Node wrapper alone is insufficient.
+- **Claude limits show "unknown".** Use the refresh button for a short Haiku request, or connect the terminal status line. Check that Claude Code is installed and signed in.
+- **No notifications.** Settings → Notifications shows if macOS has turned them off for Pixel Pet, with a button to System Settings. With **When the pet is hidden**, they come only while the cube is hidden, covered or behind a fullscreen app.
 - **A hotkey does nothing.** Hotkeys are global. If another app already uses the key combination, Pixel Pet can't register it. It only writes `hotkey N not registered` to the unified log.
 - **The cube doesn't show the YubiKey.** The app reads the touch request from the macOS smart-card service. GnuPG uses this service when it talks to the key through PC/SC (the usual setup on macOS). If `scdaemon` uses GnuPG's own CCID driver instead, nothing reaches the system log. FIDO2 touches (`sk-` SSH keys, passkeys) are not supported yet.
-- **No call reminders.** The cube reads only the calendars macOS knows about. Apps with their own sync (for example, Notion Calendar) don't put their events there. Add the same Google or Microsoft account in System Settings → Internet Accounts with Calendars on. Settings → "Calls" shows how many calendars the cube can see. Only events with a call link (Zoom, Meet, Teams, Webex, Jitsi, Whereby, FaceTime, Slack huddles) count. All-day, cancelled and declined events don't count.
+- **No call reminders.** The cube reads only the calendars macOS knows about. Apps with their own sync (for example, Notion Calendar) don't put their events there. Add the same Google or Microsoft account in System Settings → Internet Accounts with Calendars on. **Settings → Notifications → Calendars** shows how many calendars the cube can see. Only events with a call link (Zoom, Meet, Teams, Webex, Jitsi, Whereby, FaceTime, Slack huddles) count. All-day, cancelled and declined events don't count.
 - **Translation says the language is not installed.** Use the download button in the card, or open System Settings → General → Language & Region → Translation Languages.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md): modules, data flow and how states are chosen.
 - [Development](docs/DEVELOPMENT.md): building, testing, debug flags and conventions.
-- [Changelog](CHANGELOG.md).
+- [Changelog](CHANGELOG.md) and [roadmap](docs/ROADMAP.md).
+- [Contributing](CONTRIBUTING.md) and [reporting a security issue](SECURITY.md#report-a-vulnerability).
 - The original [animation prototype](docs/prototype/sprites.html). It opens in a browser.
 
 ## License

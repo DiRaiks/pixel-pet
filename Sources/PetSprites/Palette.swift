@@ -1,4 +1,5 @@
 import Foundation
+import PetCore
 
 /// Body colors of one look. Shadows lean cool and saturated, highlights warm and pale (hue shifting),
 /// the outline is a deep tint of the body rather than near-black.
@@ -247,7 +248,7 @@ public enum Palette {
     public static let wax = RGBA(0xF6E7C8)
     public static let waxShade = RGBA(0xD9BE8E)
     public static let waxEdge = RGBA(0x9C7A48)
-    public static let candleGlow = RGBA(0xFFC86E, alpha: 80)
+    public static let candleGlow = RGBA(0xFFC86E, alpha: 104)
     public static let keyPlug = RGBA(0xC9C7C0)
     /// The weekly newspaper: dark ink, cream paper, grey print, a pale page turning.
     public static let newsInk = RGBA(0x3B2418)
@@ -263,8 +264,7 @@ public enum Palette {
     public static let coal = RGBA(0xE24B4A)
     public static let smoke = RGBA(0xD3D1C7, alpha: 200)
     public static let smokeDense = RGBA(0xE8E6DF, alpha: 245)
-    public static let lamp = RGBA(0x5F5E5A)
-    public static let lampLight = RGBA(0xFAD978, alpha: 55)
+    public static let metal = RGBA(0x5F5E5A)
     public static let batteryRed = RGBA(0xE24B4A)
     public static let batteryGreen = RGBA(0x5DCAA5)
     /// Frames of glasses and headphones; deliberately not any skin's outline color.
@@ -281,8 +281,6 @@ public struct WorkProps: OptionSet, Hashable, Sendable {
     public init(rawValue: Int) { self.rawValue = rawValue }
     public static let mug = WorkProps(rawValue: 1)
     public static let headband = WorkProps(rawValue: 2)
-    /// Late at night: a desk lamp, and tea instead of coffee in the mug.
-    public static let lamp = WorkProps(rawValue: 4)
     public static let tea = WorkProps(rawValue: 8)
     /// What the agent is doing, as a small icon above the keyboard: running a command, searching, reading, editing.
     public static let toolRun = WorkProps(rawValue: 16)
@@ -301,7 +299,19 @@ public struct WorkProps: OptionSet, Hashable, Sendable {
         return simplifySmall ? cues : cues.union(intersection(.strainBits))
     }
 
-    /// Now and then at night a candle instead of the lamp, burning down: `candle(melted:)` sets how far.
+    /// The candle and the seasonal decorations share the space beside the keyboard.
+    public static func forDate(_ date: Date, calendar: Calendar = .autoupdatingCurrent) -> WorkProps {
+        let night = NightDesk.isLate(at: date, calendar: calendar)
+        var props: WorkProps = night ? .tea : []
+        switch Holiday.on(date, calendar: calendar) {
+        case .halloween: props.insert(.pumpkin)
+        case .newYear: props.insert(.fir)
+        case nil:
+            if night { props.formUnion(.candle(melted: NightDesk.candleMelt(at: date, calendar: calendar))) }
+        }
+        return props
+    }
+
     public static let candle = WorkProps(rawValue: 1024)
     static let meltBits = WorkProps(rawValue: 2048 | 4096)
 

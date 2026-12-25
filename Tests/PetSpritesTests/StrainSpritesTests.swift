@@ -17,7 +17,7 @@ import PetCore
         #expect(WorkProps.strain(7).strain == 3)
         #expect(WorkProps.strain(0).isEmpty)
         // Doesn't spill into the other props.
-        #expect(WorkProps.strain(3).intersection([.mug, .headband, .candle, .lamp]).isEmpty)
+        #expect(WorkProps.strain(3).intersection([.mug, .headband, .candle]).isEmpty)
     }
 
     /// Level 0 is the ordinary typing loop, frame for frame.

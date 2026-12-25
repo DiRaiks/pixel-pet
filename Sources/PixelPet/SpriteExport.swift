@@ -115,8 +115,8 @@ enum ReadmeExport {
             ("thrown", [Clip(state: .dragged, seconds: 0.5), Clip(state: .thrown), Clip(state: .drop), rest]),
             ("thrown-wall", [Clip(state: .dragged, seconds: 0.5), Clip(state: .thrown), Clip(state: .splatRight), rest]),
             ("dizzy", [Clip(state: .dragged, seconds: 0.8), Clip(state: .dizzy), rest]),
-            ("late-night", [Clip(state: .working, seconds: 2.4, cubes: claude, codex: codex, props: [.mug, .tea, .lamp]),
-                            Clip(state: .workSip, cubes: claude, codex: codex, props: [.mug, .tea, .lamp])]),
+            ("late-night", [Clip(state: .working, seconds: 2.4, cubes: claude, codex: codex, props: [.mug, .tea, .candle]),
+                            Clip(state: .workSip, cubes: claude, codex: codex, props: [.mug, .tea, .candle])]),
         ]
         // Looks: every skin, then every accessory on lavender, then a few new pairings.
         write(lineup(Skin.all.map { Look(skin: $0) }, scale: 3), to: directory.appendingPathComponent("skins.png"))
@@ -203,8 +203,10 @@ enum ReadmeExport {
             ("tired", [Clip(state: .tired, seconds: 2.0), Clip(state: .plugIn), Clip(state: .idle, seconds: 0.6)]),
             ("thrown", [Clip(state: .dragged, seconds: 0.4), Clip(state: .thrown), Clip(state: .splatRight), Clip(state: .idle, seconds: 0.6)]),
             ("dizzy", [Clip(state: .dragged, seconds: 0.6), Clip(state: .dizzy), Clip(state: .idle, seconds: 0.4)]),
-            ("late-night", [Clip(state: .working, seconds: 2.0, props: [.mug, .tea, .lamp]), Clip(state: .workSip, props: [.mug, .tea, .lamp])]),
-            ("late-night-candle", [Clip(state: .working, seconds: 2.4, props: [.mug, .tea, .candle(melted: 1)])]),
+            ("late-night", [Clip(state: .working, seconds: 2.0, props: [.mug, .tea, .candle]), Clip(state: .workSip, props: [.mug, .tea, .candle])]),
+            ("late-night-candle", (0...3).map { stage in
+                Clip(state: .working, seconds: 1.2, props: [.mug, .tea, .candle(melted: stage)])
+            }),
             ("work-read-line", [Clip(state: .working, seconds: 0.9), Clip(state: .workReadLine),
                                 Clip(state: .working, seconds: 0.6)]),
             ("work-sip", [Clip(state: .working, seconds: 0.9, props: [.mug]), Clip(state: .workSip, props: [.mug]),

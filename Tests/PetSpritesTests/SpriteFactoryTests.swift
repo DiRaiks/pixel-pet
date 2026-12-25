@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import PetCore
 @testable import PetSprites
@@ -80,17 +81,38 @@ import PetCore
         }
     }
 
-    /// The night lamp's beam tints the pet and the keys but adds no clickable pixels of its own.
-    @Test func lampBeamAddsNoPixelsToEmptyAir() {
-        let without = SpriteFactory.frame(for: .working, index: 0, agentCubes: false, props: [.mug])
-        let with = SpriteFactory.frame(for: .working, index: 0, agentCubes: false, props: [.mug, .lamp])
-        for y in 9...21 {
-            for x in 10...16 where without.pixel(x, y) == nil { #expect(with.pixel(x, y) == nil, "(\(x), \(y))") }
+    @Test(arguments: ["Europe/Moscow", "Pacific/Honolulu", "Asia/Tokyo", "America/New_York", "UTC"])
+    func candleEveryNight(zone: String) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: zone)!
+        for day in 15...20 {
+            let evening = calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 22))!
+            for (hours, stage) in [0, 0, 1, 1, 2, 2, 3].enumerated() {
+                let time = evening.addingTimeInterval(Double(hours) * 3600)
+                #expect(WorkProps.forDate(time, calendar: calendar) == [.tea, .candle(melted: stage)])
+            }
+            #expect(WorkProps.forDate(evening.addingTimeInterval(-60), calendar: calendar).isEmpty)
+            #expect(WorkProps.forDate(evening.addingTimeInterval(7 * 3600), calendar: calendar).isEmpty)
         }
     }
 
-    /// The candle stands in the lamp's gap and gets shorter as it burns; its glow adds no pixels to the air
-    /// around the pet, and the flame moves from frame to frame.
+    @Test func holidayReplacesOnlyTheCandleAtLocalMidnight() {
+        let calendar = Calendar(identifier: .gregorian)
+        func props(_ month: Int, _ day: Int, _ hour: Int) -> WorkProps {
+            let time = calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))!
+            return .forDate(time, calendar: calendar)
+        }
+        #expect(props(10, 24, 23) == [.tea, .candle])
+        #expect(props(10, 25, 0) == [.tea, .pumpkin])
+        #expect(props(10, 31, 12) == .pumpkin)
+        #expect(props(11, 1, 0) == [.tea, .candle(melted: 1)])
+        #expect(props(12, 19, 23) == [.tea, .candle])
+        #expect(props(12, 20, 0) == [.tea, .fir])
+        #expect(props(12, 31, 12) == .fir)
+        #expect(props(1, 7, 4) == [.tea, .fir])
+        #expect(props(1, 8, 4) == [.tea, .candle(melted: 3)])
+    }
+
     @Test func candleBurnsDownAndGlowsWithoutPixels() {
         func top(_ melt: Int) -> Int? {
             let f = SpriteFactory.frame(for: .working, index: 0, agentCubes: false, props: .candle(melted: melt))
@@ -99,9 +121,15 @@ import PetCore
         let tops = (0...3).compactMap(top)
         #expect(tops.count == 4 && tops == tops.sorted() && Set(tops).count == 4)
         let bare = SpriteFactory.frame(for: .working, index: 0, agentCubes: false)
-        let lit = SpriteFactory.frame(for: .working, index: 0, agentCubes: false, props: .candle(melted: 0))
-        for y in 0..<32 {
-            for x in 9...12 where bare.pixel(x, y) == nil { #expect(lit.pixel(x, y) == nil, "(\(x), \(y))") }
+        for (stage, waxTop) in tops.enumerated() {
+            let lit = SpriteFactory.frame(for: .working, index: 0, agentCubes: false, props: .candle(melted: stage))
+            let flameY = waxTop - 3
+            #expect(lit.pixel(9, flameY) != bare.pixel(9, flameY))
+            for y in 0..<32 {
+                for x in 0..<32 where !(4...8).contains(x) && bare.pixel(x, y) == nil {
+                    #expect(lit.pixel(x, y) == nil)
+                }
+            }
         }
         let flames = (0..<PetState.working.frameCount).map {
             SpriteFactory.frame(for: .working, index: $0, agentCubes: false, props: .candle(melted: 0))

@@ -233,12 +233,12 @@ The cube also plays short one-time animations:
 | Idle: a yawn | Idle: a roll (LM: a drop or a puddle) | Cursor rests on it for 2 s | 5 clicks in 3 s |
 | <img src="docs/images/refill.png" width="80" alt=""> | <img src="docs/images/spawn.png" width="80" alt=""> | <img src="docs/images/compact.png" width="80" alt=""> | <img src="docs/images/thrown.png" width="80" alt=""> |
 | The 5-hour limit reset | Subagents start, and come back | Claude compacts its context | Thrown hard into a wall |
-| <img src="docs/images/dizzy.png" width="80" alt=""> | <img src="docs/images/late-night.png" width="80" alt=""> | <img src="docs/images/swallow.png" width="80" alt=""> | <img src="docs/images/shake-head.png" width="80" alt=""> |
-| Shaken while dragged | From 10 pm: a lamp and tea | A file dropped on it: swallowed | A folder or an app dropped on it |
+| <img src="docs/images/dizzy.png" width="80" alt=""> | <img src="docs/images/late-night.png" width="80" alt="The pet takes a sip of tea by candlelight"> | <img src="docs/images/swallow.png" width="80" alt=""> | <img src="docs/images/shake-head.png" width="80" alt=""> |
+| Shaken while dragged | Night work from 10 pm to 5 am · a candle and tea | A file dropped on it: swallowed | A folder or an app dropped on it |
 | <img src="docs/images/hookah.png" width="80" alt=""> | <img src="docs/images/wave.png" width="80" alt=""> | <img src="docs/images/launch.png" width="80" alt=""> | <img src="docs/images/purr.png" width="80" alt=""> |
 | A hookah break | One wave after a minute with the original “!” or “?”. Enable repeated alerts for another wave every 45 seconds. | An agent's `git push` succeeded: a rocket | Petted: move the cursor back and forth over it |
-| <img src="docs/images/sneeze.png" width="80" alt=""> | <img src="docs/images/pumpkin.png" width="80" alt=""> | <img src="docs/images/fir.png" width="80" alt=""> | <img src="docs/images/late-night-candle.png" width="80" alt=""> |
-| Idle: a sneeze | October 25–31: a jack-o'-lantern | December 20 – January 7: the fir tree lights up when the pet lands a hop | Every third night: a candle instead of the lamp, burning down by morning |
+| <img src="docs/images/sneeze.png" width="80" alt=""> | <img src="docs/images/pumpkin.png" width="80" alt=""> | <img src="docs/images/fir.png" width="80" alt=""> | <img src="docs/images/late-night-candle.png" width="80" alt="A time lapse of the candle burning down"> |
+| Idle: a sneeze | October 25–31: a jack-o'-lantern | December 20 – January 7: the fir tree lights up when the pet lands a hop | The candle burns down in four stages. A holiday decoration takes its place on festive nights |
 
 - When you plug in the charger, the tired cube shows a lightning bolt.
 - About one in four idle animations is a hookah break. About one in three big finished tasks is also followed by one. About one hookah break in four ends in one big cloud instead of smoke rings. Turn them off with "Hookah breaks" in Settings.

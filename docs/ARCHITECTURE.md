@@ -400,9 +400,9 @@ How the pet moves between the desk and home:
   - `splatLeft` / `splatRight` if the aim was clamped at that side of the screen (`Placement.throwOutcome`);
   - `dizzy` if the drag was shaken (`DragTracker.isShaken`: four quick horizontal reversals of at least 20 pt within 1.2 s);
   - otherwise `drop`.
-- **Late night.** From 22:00 to 05:00 (the Mac's local time), desk poses get a lamp and tea instead of coffee (`NightDesk`).
-  - Every third night (`NightDesk.light`, picked from the evening's date, so it never changes in the middle of a night) a candle replaces the lamp. On holidays the pumpkin or fir stands in that spot instead.
-  - The candle burns down in four steps (`candleMelt`, carried in `WorkProps.candle(melted:)`). It flickers through the frames; it is drawn in `overlays`, so its glow tints the body without adding pixels.
+- **Late night.** From 22:00 to 05:00 local time, `WorkProps.forDate` adds a candle to desk poses and switches the mug to tea when it appears.
+  - The same local date determines the seasonal decoration. A pumpkin or fir takes the candle’s place and the tea stays. Compact mode still suppresses desk props at ×2.
+  - `NightDesk.candleMelt` selects four stages starting at 22:00, midnight, 02:00 and 04:00. The flame flickers with the desk animation. Its warm glow tints existing pixels without expanding the clickable area.
   - The desk is redrawn every hour through the night (`nextRedraw`).
 - **Away and back.** Sleep uses the live idle time. Only a return from sleep to quiet idle plays the 1.28 s stretch (`wake`). A new base state interrupts it. Clicks and a Mac wake while the pet was already awake keep the usual `hop`.
 

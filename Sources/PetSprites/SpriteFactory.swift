@@ -295,25 +295,6 @@ public enum SpriteFactory {
         for x in stride(from: 9, through: 22, by: 2) { c.set(x, 23, Palette.keyboardTop) }
         for x in lit { c.set(x, 23, Palette.tealLight) }
         if props.contains(.mug), mugShown { c.mug(19, 19, steam: steam, tea: props.contains(.tea)) }
-        if props.contains(.lamp) { deskLamp(&c) }
-    }
-
-    /// An architect's desk lamp: base and pole in the gap left of the body, the arm reaching over the head,
-    /// a cone shade with a lit bulb, and a warm beam falling over the pet and the keys.
-    static func deskLamp(_ c: inout PixelCanvas) {
-        let metal = Palette.lamp
-        c.fill(5, 25, 4, 1, metal)                       // base
-        c.fill(6, 8, 1, 17, metal)                       // pole
-        for (x, y) in [(7, 7), (8, 7), (9, 6), (10, 6)] { c.set(x, y, metal) }   // arm
-        c.fill(11, 5, 4, 1, metal)                       // shade, top
-        c.fill(10, 6, 6, 1, metal)
-        c.fill(9, 7, 8, 1, metal)                        // shade, rim
-        c.fill(11, 8, 4, 1, Palette.keyGoldLit)          // bulb
-        // The beam widens as it falls; translucent, so the pet shows through it.
-        for y in 9...22 {
-            let half = 1 + (y - 9) / 4
-            for x in (13 - half)...(12 + half) where (8...23).contains(x) { c.tint(x, y, Palette.lampLight) }
-        }
     }
 
     /// Flame shapes as (dx, dy, bright) above the wick, and the order they come in: it sways and dips.
@@ -325,9 +306,7 @@ public enum SpriteFactory {
     ]
     static let flicker = [0, 0, 1, 0, 2, 0, 3, 1, 0, 2, 0, 0, 3, 0, 1, 2]
 
-    /// The candle some nights get instead of the lamp, in the same gap left of the body: cream wax on a
-    /// brass dish, a flickering flame and a warm glow on the pet's side. It burns down through the night
-    /// (`melt` 0...3): shorter, drips down the side, then a pool of wax.
+    /// The wax shrinks and pools on the brass dish as the flame drops.
     static func deskCandle(_ c: inout PixelCanvas, melt: Int, tick: Int) {
         let x = 5, height = [9, 7, 5, 4][max(0, min(3, melt))]
         let top = 25 - height

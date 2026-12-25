@@ -21,7 +21,7 @@ public struct PowerReading: Equatable, Sendable {
     }
 }
 
-/// Late at night the desk gets a light (a lamp, or now and then a candle), and the mug holds tea.
+/// Local hours for tea and the four stages of the night candle.
 public enum NightDesk {
     public static let startHour = 22
     public static let endHour = 5
@@ -29,23 +29,6 @@ public enum NightDesk {
     public static func isLate(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> Bool {
         let hour = calendar.component(.hour, from: date)
         return hour >= startHour || hour < endHour
-    }
-
-    /// What lights the desk: a lamp most nights, a candle that burns down now and then.
-    public enum Light: Equatable, Sendable { case lamp, candle }
-
-    /// One light for the whole night, picked from its date (the evening it began): a candle every third
-    /// night, so it stays a surprise but never flips in the middle of one.
-    public static func light(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> Light {
-        let hour = calendar.component(.hour, from: date)
-        let evening = hour < endHour ? calendar.date(byAdding: .day, value: -1, to: date) ?? date : date
-        // Count whole days between local midnights. `ordinality(of: .day, in: .era)` is no good here: its
-        // day turns over at UTC midnight-ish, not local midnight (03:00 in Moscow), so a night flipped from
-        // candle to lamp and back.
-        let epoch = calendar.date(from: DateComponents(year: 2000, month: 1, day: 1)) ?? .distantPast
-        let day = calendar.dateComponents([.day], from: calendar.startOfDay(for: epoch),
-                                          to: calendar.startOfDay(for: evening)).day ?? 0
-        return day % 3 == 0 ? .candle : .lamp
     }
 
     /// How far the candle has burned down, 0...3: fresh until midnight, a stub from 4:00.

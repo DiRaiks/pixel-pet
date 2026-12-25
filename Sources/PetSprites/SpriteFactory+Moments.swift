@@ -300,8 +300,8 @@ extension SpriteFactory {
         c.fill(23, 26, 3, 1, Palette.hookahGlass)
         c.fill(22, 23, 5, 3, Palette.hookahWater)
         if drawing { c.set(23 + i % 3, 22 - i % 2, Palette.white); c.set(24, 24, Palette.white) }
-        c.fill(24, 10, 1, 10, Palette.lamp)
-        c.fill(22, 12, 5, 1, Palette.lamp)
+        c.fill(24, 10, 1, 10, Palette.metal)
+        c.fill(22, 12, 5, 1, Palette.metal)
         c.fill(23, 8, 3, 2, Palette.hookahClay)
         c.set(24, 7, drawing ? Palette.amber : Palette.coal)
         if drawing { c.set(23, 7, Palette.amberLight); c.set(25, 7, Palette.amberLight) }

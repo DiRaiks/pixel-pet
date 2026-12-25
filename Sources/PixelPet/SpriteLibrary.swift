@@ -49,7 +49,7 @@ final class SpriteLibrary {
     private var variants: [VariantKey: Frame] = [:]
 
     /// `drain` empties the top body rows (used 5-hour limit); `gaze` points the idle face; `props` are the
-    /// mug, headband, tool bubble and lamp at the keyboard, and the holiday prop.
+    /// mug, headband, tool bubble and candle at the keyboard, and the holiday prop.
     func frame(_ state: PetState, _ index: Int, drain: Int = 0, gaze: Gaze? = nil, props: WorkProps = []) -> Frame {
         let list = frames[state]!
         let i = min(index, list.count - 1)

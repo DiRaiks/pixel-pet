@@ -49,7 +49,7 @@ import PetCore
         #expect(WorkProps.layout(from: "en", to: "RU").isEmpty)
         #expect(WorkProps([.mug, .candle]).layoutCodes == nil)
         // It stays clear of the other props' bits.
-        #expect(WorkProps.layoutBits.isDisjoint(with: [.mug, .headband, .lamp, .tea, .toolRun, .toolEdit, .pumpkin, .fir,
+        #expect(WorkProps.layoutBits.isDisjoint(with: [.mug, .headband, .tea, .toolRun, .toolEdit, .pumpkin, .fir,
                                                        .candle(melted: 3), .strain(3)]))
     }
 

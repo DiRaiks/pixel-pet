@@ -695,23 +695,12 @@ final class PetController {
         }
         props.formUnion(.strain(PetBrain.strain(agents + codexAgents), reduceMotion: reduceMotion))
         props.formUnion(layoutProps)
-        let now = Date()
-        if NightDesk.isLate(at: now) {
-            props.insert(.tea)
-            // The pumpkin and the fir stand where the candle would.
-            let candle = NightDesk.light(at: now) == .candle && Holiday.on(now) == nil
-            props.formUnion(candle ? .candle(melted: NightDesk.candleMelt(at: now)) : .lamp)
-        }
+        props.formUnion(.forDate(Date()))
         switch toolKind {
         case .run: props.insert(.toolRun)
         case .search: props.insert(.toolSearch)
         case .read: props.insert(.toolRead)
         case .edit: props.insert(.toolEdit)
-        case nil: break
-        }
-        switch Holiday.on(Date()) {
-        case .halloween: props.insert(.pumpkin)
-        case .newYear: props.insert(.fir)
         case nil: break
         }
         return props.forDisplay(scale: config.scale, simplifySmall: config.simplifySmall)
@@ -796,8 +785,7 @@ final class PetController {
         react(.purr)
     }
 
-    /// Redraws when the desk light changes: the lamp or candle at 22:00 and 05:00, and every hour between
-    /// as the candle burns down.
+    /// Recheck the candle, tea and seasonal decoration at local hour boundaries.
     private func scheduleNightCheck() {
         nightCheck?.cancel()
         let work = DispatchWorkItem { [weak self] in

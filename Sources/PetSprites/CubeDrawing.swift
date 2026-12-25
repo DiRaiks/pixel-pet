@@ -277,7 +277,7 @@ extension PixelCanvas {
             fill(cx - 4, top - 1, 8, 2, Palette.capRed)
             fill(cx - 4, top - 1, 4, 1, Palette.propellerBlue)
             fill(cx, top, 4, 1, Palette.propellerBlue)
-            set(cx - 1, top - 2, Palette.lamp); set(cx - 1, top - 3, Palette.lamp)
+            set(cx - 1, top - 2, Palette.metal); set(cx - 1, top - 3, Palette.metal)
             fill(cx - 4, top - 4, 3, 1, Palette.crownGold); fill(cx, top - 4, 3, 1, Palette.crownGold)
         case .sunglasses:
             for x in [cx - 5, cx + 1] { fill(x, ey - 1, 4, 3, Palette.lens); set(x + 1, ey - 1, Palette.white) }

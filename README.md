@@ -163,8 +163,8 @@ Click **!** or **?** to bring the current permission request forward or see the 
 
 - Each row shows the project, status and timer, then the agent and host app when known. A short folder path distinguishes duplicate project names. Choose **Agents → Show folder path** to show paths always or only on click. Short IDs distinguish sessions when their folder labels match.
 - Click a row to see the full path, session ID, model, context usage, subagents and turn details when available. Codex reports the turn's timer, with no tool details.
-- **Open Zed**, **Open Terminal** and similar buttons bring the running app forward. Use the folder and session ID to pick the right window or tab. Pixel Pet never opens a new project.
-- If the host is unknown, closed or ambiguous, use **Copy path** or **Copy ID**. Only these buttons change the clipboard.
+- **Open Zed**, **Open Terminal** and similar buttons bring the running app forward. Pixel Pet checks for a single window before switching. In a tabbed window, use the folder and session ID to identify the right tab. Pixel Pet never opens a new project.
+- If the host is unknown, closed, has several windows or the window count is unavailable, use **Copy path** or **Copy ID**. Only these buttons change the clipboard.
 
 ### Permission requests
 
@@ -176,7 +176,7 @@ With **In the pet’s card** (the default), a card opens next to the cube when C
 
 - **Allow** / **Deny** answer at once. The agent continues, or gets the refusal.
 - **Don't ask again** appears when Claude Code offers a rule for the request, like "Yes, don't ask again" in the terminal. Check the box to review the proposed rules and their destination before allowing.
-- **Answer in Terminal / Zed / Claude** (or ✕) gives the request back. Claude Code asks in the usual place, and Pixel Pet brings the host forward if it can identify a single running app.
+- **Answer in Terminal / Zed / Claude** (or ✕) gives the request back. Claude Code asks in the usual place, and Pixel Pet brings the host forward when a single running instance has one window.
 - Several requests show one at a time ("1 of 2").
 
 Details:
@@ -333,6 +333,8 @@ The newspaper comes only if agents worked on at least two days. It waits while s
 The file goes to Claude only inside the question, and only when you send it. The CLI runs with no tools, so it can't read anything else on the disk. Follow-up questions keep the files in the conversation until you click "New".
 
 **Translate text.** Select text in any app and press ⌃⌥T. Text in your language is translated into the other language; text in any other language is translated into yours. With the defaults (Russian and English), English becomes Russian and Russian becomes English. While the translation card is open, the cube talks: <img src="docs/images/talk.png" width="48" alt="" align="center">
+
+If macOS limits access to specific apps, choose the apps you want in **Privacy & Security → Accessibility**. You can also copy the text yourself, press ⌃⌥T and choose **Paste and translate**. This works without granting broader access. The card reads the copied text when you click the button.
 
 **Speak instead of typing.** Turn it on in Settings → Tools → Dictation. Then press and hold the cube, or press ⌃⌥L. The cube holds a microphone toward you: waves go into it while you speak, and three dots show while you pause. <img src="docs/images/listen.png" width="64" alt="" align="center"> A card shows the words as they are recognized.
 

@@ -105,6 +105,13 @@ import PetCore
         #expect(changes(clock.map { $0.pixels.dropFirst(9 * 32) }) >= 4)
     }
 
+    @Test func tiredCubeStillMovesWhenSunglassesHideTheBlink() {
+        let frames = SpriteFactory.frames(for: .tired, agentCubes: false, look: Look(accessory: .sunglasses))
+        #expect(frames[4] != frames[5])
+        #expect(frames[4] == frames[7])
+        #expect(changes(frames.map { $0.pixels.filter { $0 == Palette.batteryRed }.count }) == 2)
+    }
+
     /// The offline slash stays and the tired battery blinks once a loop.
     @Test func statusIconsHoldStill() {
         #expect(frames(.offline).allSatisfy { $0.pixels.contains(Palette.rec) })

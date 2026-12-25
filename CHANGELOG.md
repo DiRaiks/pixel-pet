@@ -5,6 +5,10 @@ The project was built in milestones. Each milestone was merged into `main` after
 ## Unreleased
 
 ### Fixed
+- **Session navigation.** When several windows belong to the same app, the pet keeps the current window in front and offers to copy the project path or session ID.
+- **Translation.** The pet checks access to the selected app on macOS 27.3 and later. When it cannot read the selection, you can paste text into the card for translation.
+- **Low battery.** A tired cube wearing sunglasses gives a little sigh between battery flashes.
+- **Call reminders after an update.** On the desk, the pet finishes popping out of the box before ringing for a call that still needs a reminder.
 - **Displays.** The pet finds its screen again after sleep or unlock, including when a monitor wakes late. Changing the primary display keeps the pet on its chosen desk. Open cards follow it and adjust their scroll areas to fit the new screen.
 - **After updating.** The pet waits briefly for its desktop window to appear before jumping out of the box. A task finishing during the jump no longer cuts it short.
 - **Moving the pet.** Diving home, dropping onto the desk and landing after a throw keep active requests and call reminders visible and clickable. The tool bubble clears the fifth Codex block.

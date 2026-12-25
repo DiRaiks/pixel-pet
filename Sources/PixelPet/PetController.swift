@@ -615,7 +615,7 @@ final class PetController {
     private func resolveUpdateWelcome() {
         guard updateWelcome != nil else { return }
         let eligible = !config.isHome && !config.isHidden && !screensAsleep && !dimmed
-            && !restingState.needsAttention && player.state != .dragged
+            && !restingState.takesPriority(over: .updateDone) && player.state != .dragged
         let decision = updateWelcome?.resolve(reactionVisibility, eligible: eligible, now: CACurrentMediaTime())
         guard let decision else { return }
         updateWelcome = nil

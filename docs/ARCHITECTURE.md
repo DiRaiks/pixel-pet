@@ -106,7 +106,7 @@ The hook script uses only `sh`, `tr`, `sed`, `grep` and `nc -U`:
     - Only `type: user` entries count, because request copies (`api-request-blob`) repeat old history.
     - The watch ends with the session's next hook event.
     - A held hook that goes away (`HookReply.onGone`) settles the request the same way.
-  - *Giving up.* After `PermissionWait.window` (60 s), on ✕ or "Answer in …", or when the session ends, the pet prints nothing and Claude Code asks the usual way. "Answer in …" also activates that app (`AgentHost`, no Automation permission).
+  - *Giving up.* After `PermissionWait.window` (60 s), on ✕ or "Answer in …", or when the session ends, the pet prints nothing and Claude Code asks the usual way. "Answer in …" activates a host with one unambiguous window (`AgentHost`, no Automation permission).
   - `AskUserQuestion` and `ExitPlanMode` keep their own flow.
 - **Breaks.** `BreakClock` (PetCore) reads the system idle time every 30 s (`PetController.userIdleProvider`, the same source sleep uses).
   - Input within 5 minutes continues the stretch of work. 5 minutes idle ends it. A longer gap between two reads (the Mac was asleep) also ends it, whatever the idle time says after waking.
@@ -180,7 +180,7 @@ On top of that base state:
 
 On refresh, `SessionList` combines both sources for the status card. Row identity includes the source. Waits sort by start time, followed by fresh failures, work, older failures, idle sessions and a collapsed group of completed turns. The oldest waiting row gets the quick action. The one-second clock updates labels and expires stale limits. Both providers use the same selected period and retain separate reset times. The session list scrolls within the space left by the fixed sections on the pet’s display.
 
-`SessionTarget` records the session ID, absolute working directory and host. Rows show the shortest distinguishing folder suffix, with short IDs for sessions sharing a folder. `SessionNavigation` rechecks the bundle identifier and activates only a single running app. The OS chooses its window. Explicit copy buttons use the working directory or the session ID. Banners and automatic hand-backs never write to the clipboard.
+`SessionTarget` records the session ID, absolute working directory and host. Rows show the shortest distinguishing folder suffix, with short IDs for sessions sharing a folder. `SessionNavigation` rechecks the bundle identifier and counts normal-layer windows by owner PID across Spaces. It activates the host only for a single process with one window. Rows share counts for up to 250 ms and activation always checks again. Tabs are not distinguished. Explicit copy buttons use the working directory or the session ID. Banners and automatic hand-backs never write to the clipboard.
 
 `nextChange` tells `AgentMonitor` when the picture will change without a new event. So one timer is enough, and nothing polls fast.
 
@@ -498,7 +498,7 @@ How the pet moves between the desk and home:
 
 ## Translation and selection
 
-- **Reading the selection.** `SelectionReader` asks the focused element for `AXSelectedText`. If the app does not provide it, the reader sends ⌘C and then restores the clipboard exactly. Restored items carry the nspasteboard.org marker types, so clipboard managers ignore them.
+- **Reading the selection.** `SelectionReader` checks the original frontmost app and, on macOS 27.3 or later, its individual Accessibility grant. It asks that app’s focused element for `AXSelectedText`. If unavailable, the reader can send ⌘C when event posting is permitted. It restores the clipboard on a successful copy while the app remains active. After timeout it stops watching for changes. The card offers an explicit paste when automatic reading fails, except in secure fields. Restored items carry the nspasteboard.org marker types, so clipboard managers ignore them.
 - **Privacy rules.** These are pure and tested in `SelectionDecision`:
   - password fields are never read;
   - an empty selection never falls back to ⌘C, because IDEs then copy the whole line;
@@ -545,7 +545,7 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
 
   Each of Sparkle's reply, cancel and acknowledgement closures is called once and then dropped. The card opens by the pet even while the pet is hidden, because Sparkle waits for its buttons. A version in the feed that is not a valid version (`AppVersion.isValid`) is dismissed, not shown.
 - **The card** offers Update, Later (the box goes away; Sparkle asks again at the next check) and Skip this version, plus "update automatically from now on" (Sparkle's `automaticallyDownloadsUpdates`). While downloading and installing, it shows a pixel progress bar and the pet unpacking the box (`updateUnpack`). When ready, it offers Restart or On quit.
-- **After the restart**, a newer version than the config’s `lastVersion` arms the welcome during `pet.start()`. On the desk, `UpdateWelcome` allows up to two seconds for AppKit to report the panel visible. The pet pops out of the box once (`updateDone`). A task finishing leaves the jump intact. Requests, errors, imminent calls and hardware key prompts still take priority. At home, hidden, dimmed or asleep, the pet skips the jump. The “Updated to …” card is scheduled from the decision to play or skip. The first run only records the version.
+- **After the restart**, a newer version than the config’s `lastVersion` arms the welcome during `pet.start()`. On the desk, `UpdateWelcome` allows up to two seconds for AppKit to report the panel visible. The pet pops out of the box once (`updateDone`). A task finishing or a call starting leaves the jump intact. If the call reminder is still active, it rings immediately after the last frame. Requests, errors and hardware key prompts still take priority. At home, hidden, dimmed or asleep, the pet skips the jump. The “Updated to …” card is scheduled from the decision to play or skip. The first run only records the version.
 - **Settings.** "Check for updates" is Sparkle's `automaticallyChecksForUpdates` (off means no requests at all; `checkUpdates` in the config). "Install updates automatically" is its `automaticallyDownloadsUpdates`. Sparkle keeps its own state (last check, skipped version) in the app's defaults.
 
 ## Cards, menus and settings

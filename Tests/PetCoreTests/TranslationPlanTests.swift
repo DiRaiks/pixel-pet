@@ -51,6 +51,15 @@ import Testing
                                clipboardLossy: clipboardLossy)
     }
 
+    @Test func restrictedAccessDoesNotSendCopy() {
+        #expect(decide(.denied) == .stop(.noPermission))
+        #expect(decide(.denied, secureInput: true) == .stop(.secureField))
+        #expect(SelectionDecision.make(accessibility: .unavailable, frontmostIsSelf: false,
+                                       secureInput: false, clipboardLossy: false, canPostCopy: false) == .stop(.manualCopy))
+        #expect(SelectionDecision.make(accessibility: .text("hello"), frontmostIsSelf: false,
+                                       secureInput: false, clipboardLossy: false, canPostCopy: false) == .use("hello"))
+    }
+
     @Test func accessibilityTextIsUsedDirectly() {
         #expect(decide(.text("hello")) == .use("hello"))
     }

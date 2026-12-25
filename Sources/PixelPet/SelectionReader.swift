@@ -3,12 +3,11 @@ import ApplicationServices
 import Carbon
 import PetCore
 
-/// Gets the text selected in the frontmost app: through Accessibility when the app exposes it, otherwise
-/// by sending ⌘C and putting the clipboard back exactly as it was. The privacy rules live in
-/// `SelectionDecision` (PetCore) so they are pinned by tests.
+/// Read the selection from the app that received the hotkey. Simulate Copy only when permitted
+/// and restore the saved clipboard after the copy completes.
 @MainActor
 enum SelectionReader {
-    enum Failure: Error { case noPermission, nothingSelected, secureField, clipboardBusy, busy }
+    enum Failure: Error { case noPermission, nothingSelected, secureField, clipboardBusy, manualCopy, busy }
 
     /// Marker types from nspasteboard.org: clipboard managers skip items that carry them.
     static let transientTypes = [NSPasteboard.PasteboardType("org.nspasteboard.TransientType"),
@@ -27,33 +26,46 @@ enum SelectionReader {
         }
     }
 
-    static func read() async -> Result<String, Failure> {
-        guard isTrusted else { return .failure(.noPermission) }
-        // One read at a time: overlapping ⌘C round-trips could leave the selection in the user's clipboard.
+    /// On newer systems, global trust can mean access to just one other app.
+    private static func canRead(_ app: NSRunningApplication) -> Bool {
+        if #available(macOS 27.3, *) {
+            guard let bundle = app.bundleIdentifier else { return false }
+            // Value of kAXTrustedCheckOptionTargetBundleIdentifier, also buildable with the macOS 26 SDK.
+            return AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionTargetBundleIdentifier": bundle] as CFDictionary)
+        }
+        return isTrusted
+    }
+
+    static func read(from app: NSRunningApplication?) async -> Result<String, Failure> {
         guard !inFlight else { return .failure(.busy) }
+        guard let app, app.processIdentifier != getpid() else { return .failure(.nothingSelected) }
         inFlight = true
         defer { inFlight = false }
 
         await waitForModifiersReleased()
-        let board = NSPasteboard.general
-        let saved = snapshot(board)
+        guard !Task.isCancelled, app.isActive, !app.isTerminated else { return .failure(.nothingSelected) }
+        guard !IsSecureEventInputEnabled() else { return .failure(.secureField) }
+        let access: SelectionDecision.Accessibility = canRead(app) ? accessibilitySelection(in: app) : .denied
+        guard app.isActive else { return .failure(.nothingSelected) }
+        // Only snapshot the clipboard when a simulated copy might actually be needed.
+        let canCopy = access == .unavailable && CGPreflightPostEventAccess()
+        let saved = canCopy ? snapshot(.general) : nil
         let decision = SelectionDecision.make(
-            accessibility: accessibilitySelection(),
-            frontmostIsSelf: NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid(),
-            secureInput: IsSecureEventInputEnabled(),
-            clipboardLossy: saved.lossy
+            accessibility: access, frontmostIsSelf: false, secureInput: IsSecureEventInputEnabled(),
+            clipboardLossy: saved?.lossy ?? false, canPostCopy: canCopy
         )
         switch decision {
-        case .use(let text):
-            return .success(text)
-        case .stop(.secureField):
-            return .failure(.secureField)
-        case .stop(.clipboardBusy):
-            return .failure(.clipboardBusy)
-        case .stop(.nothingSelected):
-            return .failure(.nothingSelected)
+        case .use(let text): return .success(text)
+        case .stop(.noPermission): return .failure(.noPermission)
+        case .stop(.manualCopy): return .failure(.manualCopy)
+        case .stop(.secureField): return .failure(.secureField)
+        case .stop(.clipboardBusy): return .failure(.clipboardBusy)
+        case .stop(.nothingSelected): return .failure(.nothingSelected)
         case .copy:
-            let text = await viaCopy(board, restoring: saved.items)
+            guard let saved, app.isActive, !Task.isCancelled,
+                  NSEvent.modifierFlags.intersection([.control, .option, .command, .shift]).isEmpty
+            else { return .failure(.manualCopy) }
+            let text = await viaCopy(.general, in: app, restoring: saved.items)
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return .failure(.nothingSelected)
             }
@@ -61,19 +73,21 @@ enum SelectionReader {
         }
     }
 
-    private static func accessibilitySelection() -> SelectionDecision.Accessibility {
-        let system = AXUIElementCreateSystemWide()
+    private static func accessibilitySelection(in app: NSRunningApplication) -> SelectionDecision.Accessibility {
+        let target = AXUIElementCreateApplication(app.processIdentifier)
         // A hung app must not freeze the pet: give up on its Accessibility answers quickly.
-        AXUIElementSetMessagingTimeout(system, 0.3)
+        AXUIElementSetMessagingTimeout(target, 0.3)
         var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return .unavailable }
+        let focus = AXUIElementCopyAttributeValue(target, kAXFocusedUIElementAttribute as CFString, &focused)
+        if focus == .apiDisabled { return .denied }
+        guard focus == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return .unavailable }
         let element = focused as! AXUIElement
         AXUIElementSetMessagingTimeout(element, 0.3)
         if string(element, kAXSubroleAttribute) == (kAXSecureTextFieldSubrole as String) { return .secureField }
         var selected: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &selected) == .success,
-              let text = selected as? String else { return .unavailable }
+        let result = AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &selected)
+        if result == .apiDisabled { return .denied }
+        guard result == .success, let text = selected as? String else { return .unavailable }
         // Browsers often answer "" for a web page even when text is selected there; ⌘C is reliable for them.
         if text.isEmpty, string(element, kAXRoleAttribute) == "AXWebArea" { return .unavailable }
         return .text(text)
@@ -92,27 +106,22 @@ enum SelectionReader {
         }
     }
 
-    private static func viaCopy(_ board: NSPasteboard, restoring saved: [[NSPasteboard.PasteboardType: Data]]) async -> String? {
+    private static func viaCopy(_ board: NSPasteboard, in app: NSRunningApplication,
+                                restoring saved: [[NSPasteboard.PasteboardType: Data]]) async -> String? {
         let before = board.changeCount
         postCommandC()
         for _ in 0..<50 {
             try? await Task.sleep(for: .milliseconds(20))
-            if board.changeCount != before {
+            guard app.isActive else { return nil }
+            let change = board.changeCount
+            if change != before {
                 let copied = board.string(forType: .string)
+                guard board.changeCount == change else { return nil }
                 restore(saved, to: board)
                 return copied
             }
         }
-        // A slow app may still copy after we gave up; keep watching a little longer and undo it then.
-        Task { @MainActor in
-            for _ in 0..<75 {
-                try? await Task.sleep(for: .milliseconds(20))
-                if board.changeCount != before {
-                    restore(saved, to: board)
-                    return
-                }
-            }
-        }
+        // A manual copy after the card offers Paste belongs to the user.
         return nil
     }
 
@@ -128,6 +137,7 @@ enum SelectionReader {
     /// Every item and type on the clipboard. `lossy` when some type couldn't be read (promised files,
     /// lazily provided data): then the clipboard can't be restored exactly and ⌘C isn't used.
     private static func snapshot(_ board: NSPasteboard) -> (items: [[NSPasteboard.PasteboardType: Data]], lossy: Bool) {
+        let before = board.changeCount
         var lossy = false
         let items = (board.pasteboardItems ?? []).map { item in
             Dictionary(uniqueKeysWithValues: item.types.compactMap { type -> (NSPasteboard.PasteboardType, Data)? in
@@ -138,7 +148,7 @@ enum SelectionReader {
                 return (type, data)
             })
         }
-        return (items, lossy)
+        return (items, lossy || board.changeCount != before)
     }
 
     private static func restore(_ items: [[NSPasteboard.PasteboardType: Data]], to board: NSPasteboard) {

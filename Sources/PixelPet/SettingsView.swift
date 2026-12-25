@@ -297,8 +297,13 @@ struct SettingsView: View {
             language(L("Second language", "Второй язык"), $model.foreignLanguage)
             SettingRow(L("Access to selected text", "Доступ к выделенному тексту")) {
                 StatusDot(ok: model.accessibility)
-                if model.accessibility { Text(L("Granted", "Есть")) }
-                else { Button(L("Allow…", "Разрешить…")) { model.requestAccessibility() } }
+                if #available(macOS 27.3, *), model.accessibility {
+                    Button(L("Manage apps…", "Выбрать приложения…")) { model.requestAccessibility() }
+                } else if model.accessibility {
+                    Text(L("Granted", "Есть"))
+                } else {
+                    Button(L("Allow…", "Разрешить…")) { model.requestAccessibility() }
+                }
             }
         }
         SettingsGroup(L("Dictation · ⌃⌥L", "Диктовка · ⌃⌥L")) {

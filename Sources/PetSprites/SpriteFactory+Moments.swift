@@ -182,9 +182,11 @@ extension SpriteFactory {
         var s = BodyStyle(look: look)
         s.h = 13; s.w = 17
         s.eyes = i % 8 == 5 ? .blink : .half
-        s.mouth = .flat; s.blush = 0
+        // The lenses hide the blink. A short sigh keeps the face readable between battery flashes.
+        s.mouth = look.accessory == .sunglasses && (5...6).contains(i) ? .tiny : .flat
+        s.blush = 0
         s.lookY = 1
-        let b = c.body(s)
+        _ = c.body(s)
         // The last bar blinks out once a loop (3.5 s), not twice a second.
         c.battery(batterySpot.x, batterySpot.y, level: (12...13).contains(i) ? 0 : 1, color: Palette.batteryRed)
     }

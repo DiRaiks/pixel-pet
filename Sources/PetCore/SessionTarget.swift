@@ -19,8 +19,9 @@ public struct SessionTarget: Equatable, Sendable {
         self.host = host
     }
 
-    public func action(runningBundleID: String?) -> Action {
-        if let bundle = host?.bundleID, runningBundleID == bundle { return .activate(bundle) }
+    public func action(runningBundleID: String?, windowCount: Int?) -> Action {
+        // Hooks identify the app, never which of its windows contains the session.
+        if windowCount == 1, let bundle = host?.bundleID, runningBundleID == bundle { return .activate(bundle) }
         return path.map(Action.copyPath) ?? .copyID(sessionID)
     }
 

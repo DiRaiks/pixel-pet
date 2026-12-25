@@ -192,7 +192,7 @@ There are three sources, merged window by window. Within one window, usage only 
 2. **Statusline snapshots** from terminal sessions.
 3. **The last known limits**, saved in the config, so the panel is not empty after a restart.
 
-`LimitsProbe` runs a one-word `claude -p` request with Haiku and no tools. By default only an explicit refresh can spend quota. `ProbePolicy` checks `automaticClaudeChecks` before the Claude executable is located. Incoming observations from the status line and other requests are merged in either mode.
+`LimitsProbe` runs a one-word `claude -p` request with Haiku and no tools. With automatic Claude checks off, only an explicit refresh starts this probe. Questions and Claude translations use quota independently. `ProbePolicy` checks `automaticClaudeChecks` before the Claude executable is located. Incoming observations from the status line and other requests are merged in either mode.
 
 | Trigger | Condition |
 |---|---|
@@ -304,8 +304,8 @@ Codex session files, on the other hand, are written by every Codex surface (CLI,
   - The pet's mood uses both registries (a failing or working Codex agent shows like a Claude one). The selected meter drives drain, low-limit and refill independently of the card and menu. A disabled Codex watcher supplies no meter reading.
   - Only events at most 10 s old trigger reactions, and catch-up batches never do. So turns found in a file read late are not celebrated.
   - Batches from a watcher that was switched off are dropped.
-- **Limits.** Besides the `token_count` lines, `CodexLimitsProbe` asks a short-lived `codex app-server` over JSON-RPC (`initialize`, `initialized`, `account/rateLimits/read`). It runs at launch and when the panel opens, under the same `ProbePolicy` rules as Claude's probe. It makes no model request. The server quits when its input closes, so `ClaudeProcess` keeps the input open (`until`) and stops the process once the answer arrives.
-- **Finding Codex.** `CodexLocator` accepts only native Mach-O binaries. It checks `PATH`, then the copy inside ChatGPT.app or Codex.app, then the newest standalone release under `~/.codex/packages/standalone/releases`. The npm `codex` is a Node script, and apps launched from Finder have no Node on their PATH.
+- **Limits.** Besides the `token_count` lines, `CodexLimitsProbe` asks a short-lived `codex app-server` over JSON-RPC (`initialize`, `initialized`, `account/rateLimits/read`). It can run at launch, on opening the panel or on manual refresh. It has a separate `ProbePolicy` instance. The Claude automatic-check switch does not control Codex. It makes no model request. The server quits when its input closes, so `ClaudeProcess` keeps the input open (`until`) and stops the process once the answer arrives.
+- **Finding Codex.** `CodexLocator` accepts only native Mach-O binaries. It checks `PATH`, then the copy inside ChatGPT.app or Codex.app, then the newest standalone release under `~/.codex/packages/standalone/releases`. A Node wrapper does not satisfy the native executable check.
 
 ## Rendering
 
@@ -498,13 +498,13 @@ How the pet moves between the desk and home:
 
 ## Translation and selection
 
-- **Reading the selection.** `SelectionReader` checks the original frontmost app and, on macOS 27.3 or later, its individual Accessibility grant. It asks that app’s focused element for `AXSelectedText`. If unavailable, the reader can send ⌘C when event posting is permitted. It restores the clipboard on a successful copy while the app remains active. After timeout it stops watching for changes. The card offers an explicit paste when automatic reading fails, except in secure fields. Restored items carry the nspasteboard.org marker types, so clipboard managers ignore them.
+- **Reading the selection.** `SelectionReader` checks the original frontmost app and, on macOS 27.3 or later, its individual Accessibility grant. It asks that app’s focused element for `AXSelectedText`. If unavailable, the reader can send ⌘C when event posting is permitted. It restores the clipboard on a successful copy while the app remains active. After timeout it stops watching for changes. The card offers an explicit paste when automatic reading fails, except in secure fields. The first restored item carries nspasteboard.org markers for clipboard managers that honor them. If focus changes or the copy arrives late, restoration is not guaranteed.
 - **Privacy rules.** These are pure and tested in `SelectionDecision`:
-  - password fields are never read;
-  - an empty selection never falls back to ⌘C, because IDEs then copy the whole line;
+  - recognized secure fields and secure input stop the request before copying or translating text;
+  - a reported empty selection stops the request to avoid copying an entire line in an editor. The reader treats an empty `AXWebArea` selection as unavailable because some browsers report it for selected text;
   - ⌘C is never sent to the pet itself;
   - ⌘C is never used when the clipboard holds something that cannot be restored exactly, such as promised files.
-- **Direction.** `TranslationPlan` translates your language into the foreign one, and everything else into yours. Only the language part of BCP-47 codes is compared.
+- **Direction.** `TranslationPlan` translates your language into the foreign one, and everything else into yours. Only the language part of BCP-47 codes is compared. Input is trimmed and capped at 10,000 characters for both engines.
 - **Engines.** Apple Translation runs offline through SwiftUI's `translationTask` (en↔ru in about 120–200 ms). Missing language packs are downloaded through the system sheet from the card. “Translate with Claude” streams a second translation. Stop invalidates its request before a retry so late text cannot overwrite the next result. Each result owns its copy action.
 
 ## Listening
@@ -525,13 +525,13 @@ How the pet moves between the desk and home:
   - Each take has a number and its own `SpeechListener`. So a take closed while its mic is still starting cannot reach the next take.
   - `Listener.stop` (closing the card, another card opening, a drag) cancels the take and the mic.
   - Finishing waits up to 5 s for the last words, then uses the text so far.
-  - Nothing is written to disk.
+  - The listener saves no audio file. Submitted text follows the same CLI transcript rules as a typed question.
   - While the question card is open, the take runs without its own card. (A keyboard card would take the key window, and the question card closes when it loses it, which would stop an answer.) The text streams into `AskModel.draft` after anything already typed there. Closing the question card ends the take. The text goes out through `Asker.ask`, which leaves it in the field if an answer is still streaming.
   - A failure still shows the listen card, because the reason needs a place to show.
 
 ## Updates
 
-Only the downloaded app updates (`UpdateCenter`, Sparkle 2). `bundle.sh` writes `SUFeedURL` and `SUPublicEDKey` into a release build's Info.plist. Without them, `UpdateCenter.isConfigured` is false: Sparkle never starts, and Settings and the menu show nothing about updates.
+Stable downloads use `UpdateCenter` and Sparkle 2. Prereleases and ordinary `install.sh` builds omit the feed and key. `bundle.sh` writes `SUFeedURL` and `SUPublicEDKey` into a release build's Info.plist. Without them, `UpdateCenter.isConfigured` is false: Sparkle never starts, and Settings and the menu show nothing about updates.
 
 Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It turns each step into the update card (`UpdateModel.Phase`: checking, available, downloading, preparing, ready, up to date, failed, updated) and the box by the pet (`PetController.Parcel`).
 
@@ -546,14 +546,14 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
   Each of Sparkle's reply, cancel and acknowledgement closures is called once and then dropped. The card opens by the pet even while the pet is hidden, because Sparkle waits for its buttons. A version in the feed that is not a valid version (`AppVersion.isValid`) is dismissed, not shown.
 - **The card** offers Update, Later (the box goes away; Sparkle asks again at the next check) and Skip this version, plus "update automatically from now on" (Sparkle's `automaticallyDownloadsUpdates`). While downloading and installing, it shows a pixel progress bar and the pet unpacking the box (`updateUnpack`). When ready, it offers Restart or On quit.
 - **After the restart**, a newer version than the config’s `lastVersion` arms the welcome during `pet.start()`. On the desk, `UpdateWelcome` allows up to two seconds for AppKit to report the panel visible. The pet pops out of the box once (`updateDone`). A task finishing or a call starting leaves the jump intact. If the call reminder is still active, it rings immediately after the last frame. Requests, errors and hardware key prompts still take priority. At home, hidden, dimmed or asleep, the pet skips the jump. The “Updated to …” card is scheduled from the decision to play or skip. The first run only records the version.
-- **Settings.** "Check for updates" is Sparkle's `automaticallyChecksForUpdates` (off means no requests at all; `checkUpdates` in the config). "Install updates automatically" is its `automaticallyDownloadsUpdates`. Sparkle keeps its own state (last check, skipped version) in the app's defaults.
+- **Settings.** "Check for updates" is Sparkle's `automaticallyChecksForUpdates` (`checkUpdates` controls scheduled checks. Manual checks remain available). "Install updates automatically" is its `automaticallyDownloadsUpdates`. Sparkle keeps its own state (last check, skipped version) in the app's defaults.
 
 ## Cards, menus and settings
 
 - **Cards.** The status, translation and quick-question cards are borderless panels, not `NSPopover`: glass popovers tint with the wallpaper and lose contrast.
   - Placement (`CardPlacement`): above the pet when there is room, otherwise below, otherwise beside it on the side with more room. A card that grows is placed again, keeping its side while it fits, so it never covers the pet.
   - Only one card is open at a time.
-  - A click in another app closes the card.
+  - A click in another app normally closes the card. The permission panel uses `staysOpen` so a click outside it does not answer a request.
   - Cards opened from a hotkey appear without animation.
   - The quick-question card accepts typing without activating the app. Each turn keeps its original answer for copying. `AnswerText` also separates fenced code, including nested fences and CRLF line breaks.
 - **Edit menu.** A minimal one is installed, so that ⌘C/⌘V/⌘A/⌘Z and ⌘W work in text fields of an accessory app.
@@ -568,11 +568,12 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
 | Key | Default | Meaning |
 |---|---|---|
 | `scale` | 4 | Pixel scale, 2–6 |
-| `origin` | — | Desk position, global coordinates |
+| `origin` | — | Global coordinates used as a fallback for desktop placement |
+| `deskPosition` | — | Preferred display ID and offset from its full frame origin. Used to restore placement when the primary display changes |
 | `isHidden` | false | Pet hidden from the screen |
 | `isHome` | false | Lives in the notch or burrow |
 | `homeDisplay` | — | Display id of the home; empty means the menu-bar screen |
-| `doNotDisturb` | false | Stay home; come out only for errors |
+| `doNotDisturb` | false | Stay home except for errors and YubiKey prompts |
 | `desktopReactions` | true | Gaze, glances, dimming, fidgets |
 | `sleepAfterMinutes` | 10 | 0 means never; clamped to 0–1440 |
 | `nativeLanguage` / `foreignLanguage` | `ru` / `en` | Translation direction |
@@ -605,6 +606,6 @@ Sparkle's own windows are replaced. `UpdateCenter` is its `SPUUserDriver`. It tu
 | `hookah` | true | Hookah breaks |
 | `meetingAlerts` | false | Get ready for calls from the Mac's calendars |
 | `lastCodexLimits` | — | Last known Codex limits |
-| `logEvents` | false | Write `~/.pixelpet/events.log` (ids, project and event names only; rotates at 1 MB) |
+| `logEvents` | false | Write `~/.pixelpet/events.log` (short IDs, projects, events, model or tool names and status line metrics. Rotates at 1 MB) |
 | `lastLimits` | — | Last known limits |
 | `onboarded` | false | Welcome window was seen |

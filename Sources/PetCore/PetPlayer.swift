@@ -51,7 +51,7 @@ public struct PetPlayer: Sendable {
         // A reminder belongs only to its original wait. A new signal takes over from
         // decorative motion and from a still pose held under Reduce Motion.
         let startingWork = state == .working || state == .breakDesk
-        if state.needsAttention || oneShot == .wake || oneShot == .wave || oneShot == .questionWave
+        if state.takesPriority(over: oneShot) || oneShot == .wake || oneShot == .wave || oneShot == .questionWave
             || (startingWork && oneShot?.isIdleGesture == true) {
             oneShot = nil
             clearHold()
@@ -65,7 +65,7 @@ public struct PetPlayer: Sendable {
     /// Dropping files is a direct interaction and still needs its acknowledgement.
     @discardableResult
     public mutating func react(_ shot: PetState, reduceMotion: Bool) -> Bool {
-        guard !base.needsAttention || shot == .swallow || shot == .shakeHead
+        guard !base.takesPriority(over: shot) || shot == .swallow || shot == .shakeHead
             || (base == .meetingNow && shot == .touchDone) else { return false }
         // Keep the update welcome or the first finish intact, including a reduced-motion smile.
         // Returning false also prevents a later finish from scheduling another break.

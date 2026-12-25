@@ -26,6 +26,28 @@ import Testing
         #expect(PetBrain.baseState(for: [working, waiting, failed], now: now) == .error)
     }
 
+    @Test func finishAndCallCannotHideAWaitingAgentOrChangeItsClick() {
+        var question = session("ask", .waiting)
+        question.waitingFor = .question
+        let permission = session("permit", .waiting)
+        let finished = session("done", .idle, finishedAgo: 0)
+        for (sessions, desk, home) in [
+            ([finished, question], PetState.question, PetState.homeQuestion),
+            ([question, finished, permission], .alert, .homeAlert),
+            ([permission, question, finished], .alert, .homeAlert)
+        ] {
+            let mood = PetBrain.baseState(for: sessions, now: now)
+            #expect(mood == desk)
+            #expect(PetBrain.homeState(for: mood, doNotDisturb: false, meetingNow: true) == home)
+            for pose in [desk, home] {
+                var player = PetPlayer(base: pose)
+                let celebrated = player.react(.celebrate, reduceMotion: false)
+                #expect(!celebrated && player.state == pose)
+                #expect(PetClick(visible: player.state, hasParcel: true) == .waiting)
+            }
+        }
+    }
+
     @Test func errorFadesAfterWindow() {
         let failed = session("f", .failed, failedAgo: PetBrain.errorWindow + 0.1)
         #expect(PetBrain.baseState(for: [failed], now: now) == .idle)

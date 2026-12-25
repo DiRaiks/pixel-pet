@@ -5,18 +5,39 @@ import SwiftUI
 /// A host may have quit since the row was drawn. Never launch an app or open a project on its behalf.
 @MainActor
 enum SessionNavigation {
-    static func runningApp(for target: SessionTarget) -> NSRunningApplication? {
+    // Share a window count across rows in one redraw. Recheck on every activation.
+    private static var counts: [pid_t: Int] = [:]
+    private static var countedAt = -Double.infinity
+
+    private static func windowCount(for pid: pid_t, refresh: Bool) -> Int? {
+        let now = ProcessInfo.processInfo.systemUptime
+        if refresh || now - countedAt > 0.25 {
+            guard let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return nil }
+            counts.removeAll(keepingCapacity: true)
+            for window in windows where window[kCGWindowLayer as String] as? Int == 0 {
+                if let owner = window[kCGWindowOwnerPID as String] as? pid_t {
+                    counts[owner, default: 0] += 1
+                }
+            }
+            countedAt = now
+        }
+        return counts[pid, default: 0]
+    }
+
+    static func runningApp(for target: SessionTarget, refresh: Bool = false) -> NSRunningApplication? {
         guard let id = target.host?.bundleID, id != Bundle.main.bundleIdentifier else { return nil }
         let matches = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter {
             !$0.isTerminated && $0.activationPolicy != .prohibited
         }
-        return matches.count == 1 ? matches.first : nil
+        guard matches.count == 1, let app = matches.first else { return nil }
+        let count = windowCount(for: app.processIdentifier, refresh: refresh)
+        guard case .activate = target.action(runningBundleID: app.bundleIdentifier, windowCount: count) else { return nil }
+        return app
     }
 
     static func activate(_ target: SessionTarget) -> Bool {
-        guard let app = runningApp(for: target), case .activate = target.action(runningBundleID: app.bundleIdentifier)
-        else { return false }
-        return app.activate()
+        runningApp(for: target, refresh: true)?.activate() ?? false
     }
 
     static func name(_ host: AgentHost?) -> String? {
@@ -35,10 +56,9 @@ struct SessionActions: View {
 
     var body: some View {
         let app = unavailable ? nil : SessionNavigation.runningApp(for: target)
-        let action = target.action(runningBundleID: app?.bundleIdentifier)
         let name = SessionNavigation.name(target.host) ?? app?.localizedName ?? L("app", "приложение")
         HStack(spacing: 8) {
-            if case .activate = action {
+            if app != nil {
                 Button {
                     if SessionNavigation.activate(target) {
                         onActivated()

@@ -69,9 +69,21 @@ import Testing
         let row = try #require(SessionList(claude: registry.ordered, codex: [], now: now).rows.first)
         #expect(row.target == prompt.target)
         #expect(row.shortPath == "work/pet")
-        #expect(row.target.action(runningBundleID: "dev.zed.Zed") == .activate("dev.zed.Zed"))
-        #expect(row.target.action(runningBundleID: "com.apple.Terminal") == .copyPath("/Users/a/work/pet"))
-        #expect(row.target.action(runningBundleID: nil) == .copyPath("/Users/a/work/pet"))
+        #expect(row.target.action(runningBundleID: "dev.zed.Zed", windowCount: 1) == .activate("dev.zed.Zed"))
+        #expect(row.target.action(runningBundleID: "com.apple.Terminal", windowCount: 1) == .copyPath("/Users/a/work/pet"))
+        #expect(row.target.action(runningBundleID: nil, windowCount: 1) == .copyPath("/Users/a/work/pet"))
+    }
+
+    @Test(arguments: ["dev.zed.Zed", "com.apple.Terminal", "com.mitchellh.ghostty"])
+    func multipleWindowsNeverGuessTheSession(bundle: String) throws {
+        let host = try #require(AgentHost(bundleID: bundle, term: nil))
+        let project = SessionTarget(sessionID: "abc", cwd: "/work/pet", host: host)
+        let standalone = SessionTarget(sessionID: "abc", cwd: nil, host: host)
+        for count in [nil, 0, 2, 4] as [Int?] {
+            #expect(project.action(runningBundleID: bundle, windowCount: count) == .copyPath("/work/pet"))
+            #expect(standalone.action(runningBundleID: bundle, windowCount: count) == .copyID("abc"))
+        }
+        #expect(project.action(runningBundleID: bundle, windowCount: 1) == .activate(bundle))
     }
 
     @Test func aTerminalIsJustAsValidAsAnEditor() throws {
@@ -79,17 +91,17 @@ import Testing
                                ("ghostty", "com.mitchellh.ghostty"), ("zed", "dev.zed.Zed")] {
             let host = try #require(AgentHost(bundleID: nil, term: term))
             let target = SessionTarget(sessionID: "abc", cwd: nil, host: host)
-            #expect(target.action(runningBundleID: bundle) == .activate(bundle))
-            #expect(target.action(runningBundleID: nil) == .copyID("abc"))
+            #expect(target.action(runningBundleID: bundle, windowCount: 1) == .activate(bundle))
+            #expect(target.action(runningBundleID: nil, windowCount: 1) == .copyID("abc"))
         }
     }
 
     @Test func neverGuessAnAppOrResolvePathsAgainstThePetsOwnDirectory() {
         let codex = session("a", "/Users/a/test project")
         let list = SessionList(claude: [session("b", nil), session("c", "relative/path")], codex: [codex], now: now)
-        #expect(list.row(id: "codex-a")?.target.action(runningBundleID: "dev.zed.Zed") == .copyPath("/Users/a/test project"))
-        #expect(list.row(id: "claude-b")?.target.action(runningBundleID: nil) == .copyID("b"))
-        #expect(list.row(id: "claude-c")?.target.action(runningBundleID: nil) == .copyID("c"))
+        #expect(list.row(id: "codex-a")?.target.action(runningBundleID: "dev.zed.Zed", windowCount: 1) == .copyPath("/Users/a/test project"))
+        #expect(list.row(id: "claude-b")?.target.action(runningBundleID: nil, windowCount: 1) == .copyID("b"))
+        #expect(list.row(id: "claude-c")?.target.action(runningBundleID: nil, windowCount: 1) == .copyID("c"))
         #expect(list.row(id: "claude-b")?.shortPath == nil)
     }
 
@@ -138,7 +150,7 @@ import Testing
 
     @Test func distinctPathsAndMissingPathsNeverCollideInTheSameSource() {
         let list = SessionList(claude: [session("s1", "/"), session("s2", nil), session("s3", nil)], codex: [], now: now)
-        #expect(list.row(id: "claude-s1")?.target.action(runningBundleID: nil) == .copyPath("/"))
+        #expect(list.row(id: "claude-s1")?.target.action(runningBundleID: nil, windowCount: 1) == .copyPath("/"))
         #expect(list.row(id: "claude-s2")?.shortID == "s2")
         #expect(list.row(id: "claude-s3")?.shortID == "s3")
     }

@@ -19,6 +19,8 @@ final class TranslationModel {
         case nothingSelected
         case secureField
         case clipboardBusy
+        case manualCopy
+        case emptyClipboard
         case failed(String)
     }
 
@@ -84,6 +86,7 @@ typealias TranslationPanel = CardPanel<TranslationView>
 struct TranslationView: View {
     let model: TranslationModel
     var onClose: () -> Void = {}
+    var onPaste: () -> Void = {}
     var onAskClaude: () -> Void = {}
     var onStopClaude: () -> Void = {}
 
@@ -140,23 +143,38 @@ struct TranslationView: View {
         case .done(let text):
             results(apple: text, error: nil)
         case .needsPermission:
-            Text(L("To read selected text, the cube needs Accessibility access.",
-                    "Чтобы читать выделенный текст, кубику нужен доступ в «Универсальном доступе»."))
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button(L("Open Settings", "Открыть настройки")) { SelectionReader.requestPermission() }
-            }
+            pasteInstead(L("Allow Pixel Pet to read the selection in this app, or copy text and paste it here.",
+                           "Разрешите Pixel Pet читать выделение в этом приложении или скопируйте текст и вставьте сюда."),
+                         settings: true)
         case .nothingSelected:
-            Text(L("Select some text and press ⌃⌥T.", "Выделите текст и нажмите ⌃⌥T.")).font(.callout).foregroundStyle(.secondary)
+            pasteInstead(L("Select text and press ⌃⌥T, or copy text and paste it here.",
+                           "Выделите текст и нажмите ⌃⌥T или скопируйте текст и вставьте сюда."))
         case .secureField:
             Text(L("The cube skips password fields.", "Кубик пропускает поля паролей.")).font(.callout).foregroundStyle(.secondary)
         case .clipboardBusy:
-            Text(L("The clipboard holds data that can't be restored exactly (files, for example), so the selection isn't read here. Copy the text yourself and press ⌃⌥T again.",
-                    "В буфере обмена данные, которые нельзя вернуть в точности (например, файлы), поэтому выделение здесь не читаю. Скопируйте текст сами и нажмите ⌃⌥T ещё раз."))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            pasteInstead(L("The clipboard contains items that cannot be restored. Copy the text yourself to translate it.",
+                           "Содержимое буфера обмена нельзя восстановить. Скопируйте нужный текст вручную."))
+        case .manualCopy:
+            pasteInstead(L("Automatic copy is unavailable here. Copy the text with ⌘C, then paste it here.",
+                           "Автокопирование недоступно. Скопируйте текст с помощью ⌘C и вставьте сюда."))
+        case .emptyClipboard:
+            pasteInstead(L("No text on the clipboard. Copy some text with ⌘C and try again.",
+                           "В буфере обмена нет текста. Скопируйте текст с помощью ⌘C и попробуйте снова."))
         case .failed(let message):
             results(apple: nil, error: message)
+        }
+    }
+
+    private func pasteInstead(_ message: String, settings: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if settings {
+                    Button(L("Open Settings", "Открыть настройки")) { SelectionReader.requestPermission() }
+                }
+                Spacer()
+                Button(L("Paste and translate", "Вставить и перевести"), action: onPaste)
+            }
         }
     }
 
@@ -259,13 +277,24 @@ final class Translator {
     init(pet: PetController) {
         self.pet = pet
         var closeAction: () -> Void = {}
+        var pasteAction: () -> Void = {}
         var claudeAction: () -> Void = {}
         var stopAction: () -> Void = {}
-        panel = TranslationPanel(content: TranslationView(model: model, onClose: { closeAction() },
+        panel = TranslationPanel(content: TranslationView(model: model, onClose: { closeAction() }, onPaste: { pasteAction() },
                                                           onAskClaude: { claudeAction() }, onStopClaude: { stopAction() }))
         // Reserve room for the header, original and buttons.
         panel.onHeightLimits = { [model] in model.maxResultHeight = $0.translation }
         closeAction = { [weak self] in self?.panel.close() }
+        pasteAction = { [weak self] in
+            guard let self else { return }
+            if let text = NSPasteboard.general.string(forType: .string),
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                start(text)
+            } else {
+                model.phase = .emptyClipboard
+            }
+            panel.refit()
+        }
         claudeAction = { [weak self] in self?.translateWithClaude() }
         stopAction = { [weak self] in
             self?.cancelClaude()
@@ -292,18 +321,20 @@ final class Translator {
     func translateSelection() {
         // A second press while the selection is still being read is ignored (see SelectionReader).
         guard reading == nil else { return }
+        let source = NSWorkspace.shared.frontmostApplication
         cancelClaude()
         model.reset()
         let request = model.request
         open()
         reading = Task { @MainActor [weak self] in
-            let result = await SelectionReader.read()
+            let result = await SelectionReader.read(from: source)
             guard let self else { return }
+            guard !Task.isCancelled, request == model.request else { return }
             reading = nil
-            guard !Task.isCancelled, request == model.request, panel.isShown else { return }
+            guard panel.isShown else { return }
             switch result {
-            case .failure(.busy):
-                return
+            case .failure(.busy), .failure(.manualCopy):
+                model.phase = .manualCopy
             case .failure(.noPermission):
                 model.phase = .needsPermission
             case .failure(.nothingSelected):
@@ -319,8 +350,10 @@ final class Translator {
         }
     }
 
-    /// Debug aid (`--translate-text "…"`): skip reading the selection.
+    /// Translation from dictation or a debug request supersedes a pending selection read.
     func translate(_ text: String) {
+        reading?.cancel()
+        reading = nil
         cancelClaude()
         model.reset()
         open()

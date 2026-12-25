@@ -203,11 +203,17 @@ public enum PetState: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// Signals that take over immediately, including their at-home poses.
+    /// Signals that need attention, including their at-home poses.
     public var needsAttention: Bool {
         waitWave != nil || self == .error || self == .touchKey || self == .touchKeyHome
             || self == .peekHold || self == .meetingNow
             || self == .homeAlert || self == .homeQuestion || self == .homeError || self == .homeMeeting
+    }
+
+    /// Keep a call as the current base during the update welcome. Only a still-active call
+    /// will ring when the box finishes, without a second timer or a pending reminder.
+    public func takesPriority(over reaction: PetState?) -> Bool {
+        needsAttention && !(self == .meetingNow && reaction == .updateDone)
     }
 
     /// One-shots play once and hand control back to the base state.

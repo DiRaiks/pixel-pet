@@ -52,7 +52,41 @@ import PetCore
         #expect(pet.state == .idle)
     }
 
-    @Test(arguments: [PetState.alert, .question, .error, .meetingNow, .touchKey])
+    @Test(arguments: [false, true])
+    func imminentCallWaitsForEveryBoxFrame(alreadyRinging: Bool) {
+        var pet = PetPlayer(base: alreadyRinging ? .meetingNow : .idle)
+        let started = pet.react(.updateDone, reduceMotion: false)
+        #expect(started)
+        for (frame, duration) in PetState.updateDone.durations.enumerated() {
+            if !alreadyRinging && frame == 2 { pet.setBase(.meetingNow) }
+            #expect(pet.state == .updateDone && pet.frame == frame)
+            pet.advance(by: duration)
+        }
+        #expect(pet.state == .meetingNow && pet.frame == 0)
+        #expect(PetClick(visible: pet.state, hasParcel: false) == .dismissMeeting)
+    }
+
+    @Test func expiredCallDoesNotRingAfterTheWelcome() {
+        var pet = PetPlayer(base: .idle)
+        pet.react(.updateDone, reduceMotion: false)
+        pet.setBase(.meetingNow)
+        pet.advance(by: 0.5)
+        pet.setBase(.working)
+        #expect(pet.state == .updateDone)
+        pet.advance(by: PetState.updateDone.totalDuration - 0.5)
+        #expect(pet.state == .working)
+    }
+
+    @Test func callStillInterruptsOrdinaryGestures() {
+        var pet = PetPlayer(base: .idle)
+        pet.react(.hop, reduceMotion: false)
+        pet.setBase(.meetingNow)
+        #expect(pet.state == .meetingNow)
+        let played = pet.react(.flip, reduceMotion: false)
+        #expect(!played && pet.state == .meetingNow)
+    }
+
+    @Test(arguments: [PetState.alert, .question, .error, .touchKey, .homeMeeting])
     func requestsStillTakePriority(signal: PetState) {
         var pet = PetPlayer(base: .idle)
         pet.react(.updateDone, reduceMotion: false)

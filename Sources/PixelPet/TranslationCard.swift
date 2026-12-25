@@ -263,6 +263,8 @@ final class Translator {
         var stopAction: () -> Void = {}
         panel = TranslationPanel(content: TranslationView(model: model, onClose: { closeAction() },
                                                           onAskClaude: { claudeAction() }, onStopClaude: { stopAction() }))
+        // Reserve room for the header, original and buttons.
+        panel.onHeightLimits = { [model] in model.maxResultHeight = $0.translation }
         closeAction = { [weak self] in self?.panel.close() }
         claudeAction = { [weak self] in self?.translateWithClaude() }
         stopAction = { [weak self] in
@@ -368,9 +370,6 @@ final class Translator {
     }
 
     private func open() {
-        // Room for the header, the original and the buttons; the rest of the screen for the translation.
-        let screen = pet.anchorView.window?.screen ?? NSScreen.main
-        model.maxResultHeight = max(64, min(480, (screen?.visibleFrame.height ?? 800) - 260))
         panel.show(from: pet.anchorView, animated: false)
         if panel.isShown { pet.setTalking(true) }
     }

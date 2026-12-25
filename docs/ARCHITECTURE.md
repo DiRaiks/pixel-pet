@@ -373,7 +373,9 @@ How the pet moves between the desk and home:
 - **Hover.** With desktop reactions enabled, hovering for 300 ms over an idle burrow directs the eyes left or right. Reduce Motion keeps the home poses still. Sleeping at home stops the frame timer.
 - **Moving with a signal.** `PetPlayer.playMovement` checks the current base before launching a dive, drop or throw and again before landing. New signals interrupt a movement in progress.
 - **Do not disturb.** Turning it on sends the pet home. Turning it off clears it only if the pet really ends up on the desk.
-- **Screen changes.** The home display is remembered. After display sleep or unlock the window is placed again, because macOS reports different geometry while the screen is locked.
+- **Screen changes.** Home remembers its display. On the desk, `DeskPosition` stores the display UUID and the offset from its full frame. An older global origin is converted when it overlaps a connected screen. A missing display uses a temporary fallback until it returns or the user moves the pet.
+  - After wake, unlock, a Space switch or a screen change, `PetController` checks placement immediately and again at 1 and 2.5 seconds. New events replace pending checks. Dragging takes priority.
+  - Open cards observe placement on their anchor window. They update height limits and refit after SwiftUI lays out the new content, without running the opening actions again.
 
 ### Moments from events
 

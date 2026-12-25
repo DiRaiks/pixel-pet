@@ -9,6 +9,9 @@ final class CardPanel<Content: View> {
     private let panel: NSPanel
     /// Called when the card opens, e.g. to refresh what it shows.
     var onShow: (() -> Void)?
+    /// Update scroll limits before measuring the hosting view, including when a card stays open.
+    var onHeightLimits: ((CardPlacement.HeightLimits) -> Void)?
+    private var placementObserver: NSObjectProtocol?
     private var monitors: [Any] = []
     private weak var anchor: NSView?
     /// Bumped on every show/close so a fade-out finishing late can't hide a card that was just reopened.
@@ -61,9 +64,14 @@ final class CardPanel<Content: View> {
         isClosing = false
         anchor = view
         onShow?()
+        if let placementObserver { NotificationCenter.default.removeObserver(placementObserver) }
+        placementObserver = NotificationCenter.default.addObserver(
+            forName: PetPanel.placementDidChange, object: petWindow, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.placementChanged() }
+        }
         // Content set just before showing isn't laid out yet: measure it laid out, or the card is placed
         // for a stub and then grows over the pet.
-        panel.contentView?.layoutSubtreeIfNeeded()
         let frame = fittedFrame(near: petWindow)
         panel.setFrame(frame, display: false)
         let origin = frame.origin
@@ -102,6 +110,8 @@ final class CardPanel<Content: View> {
         isClosing = true
         generation += 1
         let closing = generation
+        if let placementObserver { NotificationCenter.default.removeObserver(placementObserver) }
+        placementObserver = nil
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
         clock?.invalidate()
@@ -120,16 +130,28 @@ final class CardPanel<Content: View> {
         })
     }
 
+    private func placementChanged() {
+        guard isShown else { return }
+        refit()
+        // SwiftUI may apply the new scroll limit on the next turn. Keep the current content and focus.
+        let opening = generation
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.generation == opening else { return }
+            self.refit()
+        }
+    }
+
     /// Recheck the position even when SwiftUI already resized the window to its fitting size.
     func refit() {
         guard isShown, let petWindow = anchor?.window else { return }
-        panel.contentView?.layoutSubtreeIfNeeded()
         let frame = fittedFrame(near: petWindow, current: PetRect(panel.frame))
         if frame != panel.frame { panel.setFrame(frame, display: true) }
     }
 
     private func fittedFrame(near pet: NSWindow, current: PetRect? = nil) -> NSRect {
         let area = (pet.screen ?? NSScreen.main)?.visibleFrame ?? pet.frame.insetBy(dx: -1000, dy: -1000)
+        onHeightLimits?(.init(available: area.height))
+        panel.contentView?.layoutSubtreeIfNeeded()
         let size = panel.contentView?.fittingSize ?? NSSize(width: 340, height: 200)
         return CardPlacement.frame(for: PetSize(size), near: PetRect(pet.frame), in: PetRect(area), current: current).ns
     }
@@ -563,15 +585,13 @@ typealias StatusPanel = CardPanel<StatusPanelView>
 extension CardPanel where Content == StatusPanelView {
     convenience init(model: StatusModel) {
         self.init(content: StatusPanelView(model: model))
-        onShow = { [weak self] in
+        onHeightLimits = { model.maxHeight = $0.status }
+        onShow = {
             model.now = Date()
             model.expandedID = model.revealOnOpen
             model.showFinished = model.sessions.finished.contains { $0.id == model.revealOnOpen }
             model.revealOnOpen = nil
             model.opening += 1
-            if let screen = self?.anchor?.window?.screen ?? NSScreen.main {
-                model.maxHeight = screen.visibleFrame.height - 16
-            }
         }
         model.onActivated = { [weak self] in self?.close() }
         model.onResize = { [weak self] in

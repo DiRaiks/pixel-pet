@@ -2,7 +2,30 @@
 public struct PetScreen: Equatable, Sendable {
     public var frame: PetRect
     public var visible: PetRect
-    public init(frame: PetRect, visible: PetRect) { self.frame = frame; self.visible = visible }
+    public var displayID: String?
+
+    public init(frame: PetRect, visible: PetRect, displayID: String? = nil) {
+        self.frame = frame
+        self.visible = visible
+        self.displayID = displayID
+    }
+}
+
+/// Offset from the full display origin, independent of the primary display, Dock and menu bar.
+public struct DeskPosition: Codable, Equatable, Sendable {
+    public let displayID: String
+    public let offset: PetPoint
+
+    public init?(origin: PetPoint, size: PetSize, screens: [PetScreen]) {
+        guard let screen = Placement.bestScreen(for: origin, size: size, screens: screens),
+              let id = screen.displayID else { return nil }
+        displayID = id
+        offset = PetPoint(x: origin.x - screen.frame.x, y: origin.y - screen.frame.y)
+    }
+
+    public func screen(in screens: [PetScreen]) -> PetScreen? {
+        screens.first { $0.displayID == displayID }
+    }
 }
 
 /// Where the pet window goes and how it stays on screen. Bottom-left origin, like AppKit.
@@ -19,8 +42,14 @@ public enum Placement {
         return scored.max { $0.1 < $1.1 }?.0
     }
 
-    public static func resolve(saved: PetPoint?, size: PetSize, screens: [PetScreen]) -> PetPoint {
-        if let saved, let screen = bestScreen(for: saved, size: size, screens: screens) {
+    public static func resolve(saved: PetPoint?, desk: DeskPosition? = nil, size: PetSize, screens: [PetScreen]) -> PetPoint {
+        if let desk {
+            // While unplugged, use the primary display temporarily. The old point may now belong to a third display.
+            if let screen = desk.screen(in: screens) {
+                let origin = PetPoint(x: screen.frame.x + desk.offset.x, y: screen.frame.y + desk.offset.y)
+                return clamp(origin, size: size, in: screen.visible)
+            }
+        } else if let saved, let screen = bestScreen(for: saved, size: size, screens: screens) {
             return clamp(saved, size: size, in: screen.visible)
         }
         guard let first = screens.first?.visible else { return PetPoint(x: margin, y: margin) }

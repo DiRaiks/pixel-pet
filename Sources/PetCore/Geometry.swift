@@ -35,6 +35,19 @@ public enum CardPlacement {
     public static let gap = 4.0
     public static let margin = 8.0
 
+    /// Leave room for non-scrolling controls before SwiftUI measures a card on a new screen.
+    public struct HeightLimits: Equatable, Sendable {
+        public let status: Double
+        public let translation: Double
+        public let history: Double
+
+        public init(available: Double) {
+            status = max(0, available - 2 * CardPlacement.margin)
+            translation = max(64, min(480, available - 260))
+            history = max(80, min(420, available - 240))
+        }
+    }
+
     /// SwiftUI can resize a hosted panel before layout completes. Its size may be correct while its
     /// bottom is off screen. Use the old frame only to prefer the same side of the pet.
     public static func frame(for content: PetSize, near pet: PetRect, in area: PetRect,

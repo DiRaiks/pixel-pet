@@ -6,6 +6,12 @@ Dates follow GitHub publication times in UTC. See the [roadmap](docs/ROADMAP.md)
 
 ### Changed
 
+- **Holiday nights.** The candle keeps burning to the right of the keyboard when the jack-o’-lantern or fir tree appears on the left.
+
+## [1.0.1](https://github.com/DiRaiks/pixel-pet/releases/tag/v1.0.1) · 2026-12-25
+
+### Changed
+
 - **Night desk.** A flickering candle replaces the lamp every night from 10 pm to 5 am. Its warmer glow follows the flame as the wax melts. On Halloween and New Year dates, the pumpkin or fir stands alone beside the keyboard.
 
 ## [1.0.0](https://github.com/DiRaiks/pixel-pet/releases/tag/v1.0.0) · 2026-12-25

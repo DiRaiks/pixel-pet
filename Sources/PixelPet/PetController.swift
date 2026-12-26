@@ -111,6 +111,7 @@ final class PetController {
     private var agents: [AgentCube] = []
     /// Codex agents, drawn in the left column.
     private var codexAgents: [AgentCube] = []
+    private var candleOnRight = false
     private var drain = 0
     /// A tap on an alert should reveal the waiting session even when the status card is already open.
     var onTap: ((_ waiting: Bool) -> Void)?
@@ -1453,9 +1454,16 @@ final class PetController {
         case .burrowed: reduceMotion ? nil : homeGaze
         default: currentGaze
         }
+        let props = workProps
         let frame = sprites.frame(state, index, drain: config.isHome ? 0 : drain,
-                                  gaze: gaze, props: workProps)
+                                  gaze: gaze, props: props)
         view.show(frame.image, canvas: frame.canvas)
+        // Static stacks have no animation tick to update their position and hit mask.
+        let onRight = props.candleOnRight(for: state)
+        if candleOnRight != onRight {
+            candleOnRight = onRight
+            renderAgents()
+        }
     }
 
     /// The stack animates on a shared 10 Hz beat so it doesn't speed up or slow down with the pet's state.
@@ -1464,7 +1472,8 @@ final class PetController {
         // Reduce Motion: the cubes keep their colors but stop spinning and bouncing.
         let tick = reduceMotion ? 0 : Int(CACurrentMediaTime() * 10)
         let canvas = AgentStack.canvas(for: config.isHome ? [] : agents, left: config.isHome ? [] : codexAgents,
-                                       tick: tick, repeatAlerts: config.repeatAlerts && !reduceMotion)
+                                       tick: tick, repeatAlerts: config.repeatAlerts && !reduceMotion,
+                                       candleOnRight: candleOnRight)
         view.showAgents(canvas.opaquePixelCount > 0 ? canvas.makeImage() : nil, canvas: canvas)
     }
 

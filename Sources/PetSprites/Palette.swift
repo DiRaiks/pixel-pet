@@ -299,17 +299,22 @@ public struct WorkProps: OptionSet, Hashable, Sendable {
         return simplifySmall ? cues : cues.union(intersection(.strainBits))
     }
 
-    /// The candle and the seasonal decorations share the space beside the keyboard.
     public static func forDate(_ date: Date, calendar: Calendar = .autoupdatingCurrent) -> WorkProps {
-        let night = NightDesk.isLate(at: date, calendar: calendar)
-        var props: WorkProps = night ? .tea : []
+        var props: WorkProps = []
+        if NightDesk.isLate(at: date, calendar: calendar) {
+            props = [.tea, .candle(melted: NightDesk.candleMelt(at: date, calendar: calendar))]
+        }
         switch Holiday.on(date, calendar: calendar) {
         case .halloween: props.insert(.pumpkin)
         case .newYear: props.insert(.fir)
-        case nil:
-            if night { props.formUnion(.candle(melted: NightDesk.candleMelt(at: date, calendar: calendar))) }
+        case nil: break
         }
         return props
+    }
+
+    /// The decoration keeps its spot on the left. Only desk poses show the candle.
+    public func candleOnRight(for state: PetState) -> Bool {
+        state.isAtDesk && contains(.candle) && !isDisjoint(with: .holiday)
     }
 
     public static let candle = WorkProps(rawValue: 1024)

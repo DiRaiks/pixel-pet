@@ -207,6 +207,8 @@ enum ReadmeExport {
             ("late-night-candle", (0...3).map { stage in
                 Clip(state: .working, seconds: 1.2, props: [.mug, .tea, .candle(melted: stage)])
             }),
+            ("fir-night", [Clip(state: .working, seconds: 2, cubes: work, codex: codex, props: [.fir, .tea, .candle])]),
+            ("pumpkin-night", [Clip(state: .working, seconds: 2, cubes: work, codex: codex, props: [.pumpkin, .mug, .tea, .candle])]),
             ("work-read-line", [Clip(state: .working, seconds: 0.9), Clip(state: .workReadLine),
                                 Clip(state: .working, seconds: 0.6)]),
             ("work-sip", [Clip(state: .working, seconds: 0.9, props: [.mug]), Clip(state: .workSip, props: [.mug]),
@@ -360,11 +362,13 @@ enum ReadmeExport {
             return timeline(clip, from: player).compactMap { step -> (CGImage, Double)? in
                 defer { player.advance(by: step.delay) }
                 let cue = player.settledCue
-                var body = SpriteFactory.frame(for: cue?.state ?? player.state, index: cue?.frame ?? player.frame,
+                let state = cue?.state ?? player.state
+                var body = SpriteFactory.frame(for: state, index: cue?.frame ?? player.frame,
                                                agentCubes: false, look: clip.look, props: clip.props)
                 if clip.drain > 0 { body = body.drained(rows: clip.drain, skin: clip.look.skin) }
                 let stack = clip.cubes.isEmpty && clip.codex.isEmpty
-                    ? nil : AgentStack.canvas(for: clip.cubes, left: clip.codex, tick: step.tick)
+                    ? nil : AgentStack.canvas(for: clip.cubes, left: clip.codex, tick: step.tick,
+                                              candleOnRight: clip.props.candleOnRight(for: state))
                 guard let image = tile([(body, stack)], scale: scale, menuBar: clip.menuBar) else { return nil }
                 return (image, step.delay)
             }

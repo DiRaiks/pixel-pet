@@ -4,6 +4,7 @@ import PetCore
 /// Codex mirrored on the left.
 public enum AgentStack {
     public static let x = 27
+    static let holidayX = x + 1
     public static let leftX = 2
     public static let bottomY = 24
     public static let step = 4
@@ -16,20 +17,22 @@ public enum AgentStack {
     }
 
     public static func canvas(for cubes: [AgentCube], left: [AgentCube] = [], tick: Int,
-                              repeatAlerts: Bool = false) -> PixelCanvas {
+                              repeatAlerts: Bool = false, candleOnRight: Bool = false) -> PixelCanvas {
         var c = PixelCanvas()
-        column(cubes, mirrored: false, tick: tick, repeatAlerts: repeatAlerts, on: &c)
-        column(left, mirrored: true, tick: tick, repeatAlerts: repeatAlerts, on: &c)
+        column(cubes, blockX: candleOnRight ? holidayX : x, mirrored: false, tick: tick, repeatAlerts: repeatAlerts, on: &c)
+        column(left, blockX: leftX, mirrored: true, tick: tick, repeatAlerts: repeatAlerts, on: &c)
         return c
     }
 
-    private static func column(_ cubes: [AgentCube], mirrored: Bool, tick: Int, repeatAlerts: Bool, on c: inout PixelCanvas) {
+    private static func column(_ cubes: [AgentCube], blockX: Int, mirrored: Bool, tick: Int,
+                               repeatAlerts: Bool, on c: inout PixelCanvas) {
         let overflow = cubes.count > maxVisible
         let shown = overflow ? Array(cubes.prefix(maxVisible - 1)) : cubes
         for (k, cube) in shown.enumerated() {
-            draw(cube, slot: k, x: mirrored ? leftX : x, dot: mirrored ? -1 : 3,
+            draw(cube, slot: k, x: blockX, dot: mirrored ? -1 : 3,
                  tick: tick, repeatAlerts: repeatAlerts, on: &c)
         }
+        // The ellipsis spans five pixels. Keep it anchored above the flame so all three dots fit.
         if overflow {
             let y = bottomY - (maxVisible - 1) * step + 1
             let color = shown.allSatisfy { $0.status == .waiting } ? Palette.amber : Palette.shade

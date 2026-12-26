@@ -246,8 +246,9 @@ public enum SpriteFactory {
         desk(&c, props, lit: lit, steam: tick % 6 < 3 ? tick % 3 : 0)
         strainMarks(&c, b, s, top: top, strain: strain, tick: tick)
         guard cubes else { return }
-        c.agentCube(25, 24, Palette.teal, spin: tick)
-        c.agentCube(25, 20, Palette.teal, spin: tick + 4)
+        let cubeX = props.candleOnRight(for: .working) ? AgentStack.holidayX : 25
+        c.agentCube(cubeX, 24, Palette.teal, spin: tick)
+        c.agentCube(cubeX, 20, Palette.teal, spin: tick + 4)
     }
 
     /// The first row the figure reaches (LM's diamond, the paperclip's loop, a hat), read off the canvas.
@@ -287,8 +288,7 @@ public enum SpriteFactory {
         return s
     }
 
-    /// The keyboard sits in front, hiding the bottom of the body: it reads as typing at a desk. Columns 24+
-    /// (and 0-4) belong to the agent stacks, so the desk stays within 8...23. The mug stands at its right end.
+    /// The keyboard hides the bottom of the body. The mug stands at its right end, inside columns 8...23.
     static func desk(_ c: inout PixelCanvas, _ props: WorkProps, lit: [Int] = [], steam: Int = 0, mugShown: Bool = true) {
         c.fill(8, 22, 16, 4, Palette.keyboard)
         c.fill(9, 22, 14, 1, Palette.keyboardTop)
@@ -307,23 +307,52 @@ public enum SpriteFactory {
     static let flicker = [0, 0, 1, 0, 2, 0, 3, 1, 0, 2, 0, 0, 3, 0, 1, 2]
 
     /// The wax shrinks and pools on the brass dish as the flame drops.
-    static func deskCandle(_ c: inout PixelCanvas, melt: Int, tick: Int) {
-        let x = 5, height = [9, 7, 5, 4][max(0, min(3, melt))]
-        let top = 25 - height
-        glow(&c, cx: x + 1, cy: top - 3, radius: 5, color: Palette.candleGlow)
-        c.fill(x - 1, 25, 5, 1, Palette.crownShade)                 // dish
-        c.fill(x, top, 3, height, Palette.wax)                       // wax: edge, lit middle, shade
+    static func deskCandle(_ c: inout PixelCanvas, melt: Int, tick: Int, onRight: Bool) {
+        let x = onRight ? 24 : 5
+        let base = onRight ? 26 : 25
+        let height = onRight ? 6 - melt : [9, 7, 5, 4][melt]
+        let top = base - height
+        if onRight {
+            holidayCandleGlow(&c, cx: x + 2, cy: top - 3)
+        } else {
+            glow(&c, cx: x + 1, cy: top - 3, radius: 5, color: Palette.candleGlow)
+        }
+        c.fill(x - 1, base, onRight ? 4 : 5, 1, Palette.crownShade)
+        c.fill(x, top, 3, height, Palette.wax)
         c.fill(x, top, 1, height, Palette.waxEdge)
         c.fill(x + 2, top, 1, height, Palette.waxShade)
-        c.set(x + 1, top, Palette.waxShade)                          // the dip around the wick
-        if melt >= 1 {
-            c.set(x, top + 1, Palette.wax); c.set(x, top + 2, Palette.wax)
-            c.set(x + 2, top + 2, Palette.wax)
+        c.set(x + 1, top, Palette.waxShade)
+        if melt >= 1 { c.set(x, top + 1, Palette.wax) }
+        if onRight {
+            c.fill(x, base, 2, 1, Palette.crownGold)
+            if melt >= 2 {
+                c.set(x - 1, base - 1, Palette.waxShade)
+                c.set(x + 2, base - 1, Palette.wax)
+            }
+        } else {
+            if melt >= 1 {
+                c.set(x, top + 2, Palette.wax)
+                c.set(x + 2, top + 2, Palette.wax)
+            }
+            if melt >= 2 { c.fill(x - 1, base - 1, 5, 1, Palette.wax) }
         }
-        if melt >= 2 { c.fill(x - 1, 24, 5, 1, Palette.wax) }       // pool
-        c.set(x + 1, top - 1, Palette.keyboard)                      // wick
+        c.set(x + 1, top - 1, Palette.keyboard)
         for (dx, dy, bright) in flames[flicker[tick % flicker.count]] {
-            c.set(x + 1 + dx, top - 1 + dy, bright ? Palette.candle : Palette.candleDim)
+            let y = top - 1 + dy
+            // Lean away from the headphones, which reach row 19.
+            let lean = onRight && (dy != -1 || y < 20)
+            let flameX = lean ? x + 2 + max(0, dx) : x + 1 + dx
+            c.set(flameX, y, bright ? Palette.candle : Palette.candleDim)
+        }
+    }
+
+    /// Light falls off across the headphones and mug to the left of the shorter candle.
+    private static func holidayCandleGlow(_ c: inout PixelCanvas, cx: Int, cy: Int) {
+        for dy in -5...5 {
+            for dx in -5...0 {
+                let strength = 26 - dx * dx - dy * dy
+                if strength > 0 { c.tint(cx + dx, cy + dy, RGBA(0xFFBB60, alpha: UInt8(strength * 3))) }
+            }
         }
     }
 

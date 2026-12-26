@@ -96,21 +96,61 @@ import PetCore
         }
     }
 
-    @Test func holidayReplacesOnlyTheCandleAtLocalMidnight() {
+    @Test func holidayKeepsTheCandleBurningAcrossLocalMidnight() {
         let calendar = Calendar(identifier: .gregorian)
         func props(_ month: Int, _ day: Int, _ hour: Int) -> WorkProps {
             let time = calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))!
             return .forDate(time, calendar: calendar)
         }
         #expect(props(10, 24, 23) == [.tea, .candle])
-        #expect(props(10, 25, 0) == [.tea, .pumpkin])
+        #expect(props(10, 25, 0) == [.tea, .pumpkin, .candle(melted: 1)])
+        #expect(props(10, 25, 5) == .pumpkin)
         #expect(props(10, 31, 12) == .pumpkin)
+        #expect(props(10, 31, 22) == [.tea, .pumpkin, .candle])
         #expect(props(11, 1, 0) == [.tea, .candle(melted: 1)])
         #expect(props(12, 19, 23) == [.tea, .candle])
-        #expect(props(12, 20, 0) == [.tea, .fir])
+        #expect(props(12, 20, 0) == [.tea, .fir, .candle(melted: 1)])
         #expect(props(12, 31, 12) == .fir)
-        #expect(props(1, 7, 4) == [.tea, .fir])
+        #expect(props(1, 7, 4) == [.tea, .fir, .candle(melted: 3)])
         #expect(props(1, 8, 4) == [.tea, .candle(melted: 3)])
+    }
+
+    @Test func onlyHolidayDeskScenesMoveTheCandleAndAgents() {
+        #expect(!WorkProps.candle.candleOnRight(for: .working))
+        for decoration in [WorkProps.fir, .pumpkin] {
+            let props: WorkProps = [decoration, .candle]
+            #expect(!decoration.candleOnRight(for: .working))
+            #expect(!props.candleOnRight(for: .idle))
+            #expect(!props.forDisplay(scale: 2, simplifySmall: true).candleOnRight(for: .working))
+            #expect(props.candleOnRight(for: .working))
+            let preview = SpriteFactory.frame(for: .working, index: 0, props: props)
+            #expect(preview.pixel(28, 24) != nil && preview.pixel(27, 24) == nil)
+            #expect(SpriteFactory.frame(for: .idle, index: 0, props: props)
+                    == SpriteFactory.frame(for: .idle, index: 0, props: decoration))
+        }
+    }
+
+    @Test(arguments: Figure.allCases)
+    func holidayCandleClearsBothAgentStacksWhileTypingAndDrinking(figure: Figure) {
+        var look = Look(accessory: .scarf, figure: figure)
+        look.extras = [.headphones]
+        let agents = Array(repeating: AgentCube(status: .idle, subagents: 1), count: AgentStack.maxVisible)
+        let stack = AgentStack.canvas(for: agents, left: agents, tick: 0, candleOnRight: true)
+        let occupied = (0..<32).flatMap { x in (0..<32).compactMap { y in stack.pixel(x, y) == nil ? nil : (x, y) } }
+        for decoration in [WorkProps.fir, .pumpkin] {
+            for stage in 0...3 {
+                let props: WorkProps = [decoration, .tea, .mug, .candle(melted: stage)]
+                let frames = SpriteFactory.frames(for: .working, agentCubes: false, look: look, props: props)
+                let sip = SpriteFactory.frames(for: .workSip, agentCubes: false, look: look, props: props)
+                let top = 20 + stage
+                let ornament = decoration == .fir ? Palette.trunk : Palette.pumpkinDark
+                let all = frames + sip
+                #expect(all.allSatisfy { $0.pixel(7, 26) == ornament })
+                #expect(all.allSatisfy { $0.pixel(24, top) == Palette.waxEdge && $0.pixel(26, top - 3) == Palette.candle })
+                #expect(all.allSatisfy { frame in occupied.allSatisfy { frame.pixel($0.0, $0.1) == nil } })
+                #expect(Set(frames.map { $0.pixel(27, top - 4) == Palette.candle }).count == 2)
+            }
+        }
     }
 
     @Test func candleBurnsDownAndGlowsWithoutPixels() {

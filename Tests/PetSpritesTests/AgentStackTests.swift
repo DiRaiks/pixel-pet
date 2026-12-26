@@ -69,6 +69,18 @@ import PetCore
         }
     }
 
+    @Test func holidayCandleLeavesRoomForDotsAndOverflow() {
+        let agents = Array(repeating: AgentCube(status: .idle, subagents: 1), count: AgentStack.maxVisible + 1)
+        let stack = AgentStack.canvas(for: agents, left: agents, tick: 0, candleOnRight: true)
+        let y = AgentStack.bottomY
+        #expect(stack.pixel(27, y) == nil)
+        #expect(stack.pixel(28, y) == Palette.agentIdle)
+        #expect(stack.pixel(31, y) == Palette.tealLight)
+        #expect(stack.pixel(1, y) == Palette.tealLight)
+        let top = y - (AgentStack.maxVisible - 1) * AgentStack.step + 1
+        for x in [27, 29, 31] { #expect(stack.pixel(x, top) == Palette.shade) }
+    }
+
     @Test func subagentsShowAsDot() {
         let c = AgentStack.canvas(for: [AgentCube(status: .working, subagents: 1)], tick: 0)
         #expect(c.pixel(AgentStack.x + 3, AgentStack.bottomY) == Palette.tealLight)
